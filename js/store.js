@@ -5,7 +5,7 @@
 // op = { list, id, data } 저장 · data 가 없으면 삭제 · list 가 'settings' 면 적은 항목만 고친다
 import { withDefaults } from './logic.js';
 
-const LISTS = ['ingredients', 'stockLogs', 'meals'];
+const LISTS = ['ingredients', 'stockLogs', 'meals', 'shopping'];
 const SDK = 'https://www.gstatic.com/firebasejs/13.5.1';
 const CODE_KEY = 'baby-food-calendar-code';
 const fail = (code) => Object.assign(new Error(code), { code });

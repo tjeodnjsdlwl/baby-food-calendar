@@ -138,14 +138,36 @@
 .bfc .alert li b { margin-right: 8px; }
 .bfc .alert .row { margin-top: 10px; }
 
+.bfc .food { display: inline-block; flex: none; width: 1.25em; height: 1.25em; margin-right: 5px; vertical-align: -.25em; }
+.bfc .shop .food { width: 30px; height: 30px; margin: 0; }
+.bfc .dot .food { width: 18px; height: 18px; margin: 0; }
+.bfc .nag { position: sticky; z-index: 4; top: 0; max-width: 1180px; margin: 0 auto; padding: 4px 20px 8px; background: var(--bg); }
+.bfc .nag button { display: flex; align-items: center; gap: 4px 12px; width: 100%; min-height: 52px; padding: 8px 16px; border: 1px solid #e9d08c; border-radius: 12px; background: #fff6dc; text-align: left; }
+.bfc .nag b { flex: none; }
+.bfc .nag span { flex: 1; overflow: hidden; min-width: 0; white-space: nowrap; text-overflow: ellipsis; }
+.bfc .nag em { flex: none; font-style: normal; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
+.bfc .tabs button { position: relative; }
+.bfc .count-badge { position: absolute; top: 2px; left: calc(50% + 8px); min-width: 22px; padding: 0 6px; border-radius: 11px; background: var(--red); color: #fff; font-size: 14px; line-height: 22px; }
+.bfc .sr { position: absolute; overflow: hidden; width: 1px; height: 1px; clip-path: inset(50%); white-space: nowrap; }
+.bfc .shop-add { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 4px 10px; margin-bottom: 14px; }
+.bfc .shop-add .error { grid-column: 1 / -1; }
+.bfc .shop-add .error:empty { display: none; }
+.bfc .shop { display: grid; gap: 8px; margin-bottom: 12px; }
+.bfc .shop li, .bfc .shop-row { display: flex; align-items: center; gap: 8px; padding: 10px 10px 10px 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--paper); }
+.bfc .shop li div, .bfc .shop-row b { flex: 1; min-width: 0; }
+.bfc .shop li b { font-size: 20px; }
+.bfc .shop small { display: block; font-size: 16px; color: var(--red); }
+.bfc .shop.bought b { color: var(--soft); text-decoration: line-through; }
+
 .bfc .home { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: 20px; align-items: start; }
 .bfc .today { order: 2; }
 .bfc .today > h2, .bfc .cal-head h2 { font-size: 24px; }
-.bfc .today > h2 { margin-bottom: 10px; line-height: 48px; }
+.bfc .today > h2 { line-height: 48px; }
 .bfc .today > h2 small { font-size: 18px; font-weight: 500; color: var(--soft); }
-.bfc .today > .btn { margin-top: 12px; }
-.bfc .today > .btn.big { margin: 0 0 12px; }
-.bfc .btn.big { min-height: 68px; font-size: 22px; }
+.bfc .today { display: flex; flex-wrap: wrap; align-items: center; align-content: flex-start; gap: 8px; }
+.bfc .today > * { width: 100%; }
+.bfc .today > h2 { flex: 1; }
+.bfc .today > .btn.big { width: auto; }
 .bfc .empty.small { margin: 0 auto; padding: 24px 16px; }
 .bfc .empty.small p { margin-bottom: 14px; }
 
@@ -156,12 +178,12 @@
 .bfc .meal.shortage { border-color: #dd9c8f; }
 .bfc .meal-head { display: flex; align-items: center; gap: 8px; }
 .bfc .meal-head h3 { margin-right: auto; font-size: 18px; color: var(--soft); }
+.bfc .meal-head small { margin-left: 4px; font-size: 16px; font-weight: 500; }
+.bfc .meal-head small b { color: var(--ink); }
 .bfc .main-food { font-size: 24px; font-weight: 800; line-height: 1.35; }
 .bfc .main-food small { font-size: 16px; font-weight: 500; color: var(--soft); }
 .bfc .veg-list { display: flex; flex-wrap: wrap; gap: 0 16px; font-size: 18px; }
 .bfc .veg-list small { font-size: 16px; color: var(--soft); }
-.bfc .total { margin-top: 4px; font-size: 16px; color: var(--soft); }
-.bfc .total b { color: var(--ink); }
 .bfc .meal-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
 .bfc .meal-actions .btn { flex: 1 1 auto; padding: 8px 12px; }
 .bfc .state { display: inline-flex; align-items: center; gap: 6px; font-size: 16px; font-weight: 700; }
@@ -171,7 +193,8 @@
 .bfc .state.shortage i, .bfc .dot.shortage i { background: var(--red); color: #fff; }
 
 .bfc .cal-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
-.bfc .cal-head .btn { width: 56px; padding: 0; font-size: 26px; }
+.bfc .cal-head [data-month] { width: 56px; padding: 0; font-size: 26px; }
+.bfc .cal-head .plan { display: none; }
 .bfc .grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
 .bfc .wd { padding: 4px 0; text-align: center; font-size: 16px; }
 .bfc .day { display: flex; flex-direction: column; gap: 3px; min-width: 0; min-height: 124px; padding: 6px; border: 1px solid var(--line); border-radius: 10px; background: var(--paper); text-align: left; }
@@ -213,14 +236,94 @@
 .bfc .toast button { min-height: 48px; margin-left: 14px; padding: 0 16px; border: 0; border-radius: 10px; background: #fff; color: var(--ink); font-weight: 800; }
 .bfc .toast.on { pointer-events: auto; }
 
-@media (min-width: 1024px) {
+@media (min-width: 1000px) {
+  /* 제목 · 살 것 알림 · 저장 표시를 한 줄에 */
+  .bfc body { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; grid-template-rows: auto minmax(0, 1fr); align-items: center; gap: 0 16px; max-width: 1400px; margin: 0 auto; padding: 0 14px; }
+  .bfc .top { display: contents; }
+  .bfc .top h1 { grid-area: 1 / 1; padding: 10px 0; font-size: 24px; line-height: 40px; }
+  .bfc .sync { grid-area: 1 / 3; }
+  .bfc .nag { grid-area: 1 / 2; width: 100%; max-width: none; padding: 6px 0; }
+  .bfc .nag button { min-height: 48px; padding: 4px 14px; }
+  .bfc #view { grid-area: 2 / 1 / 3 / 4; align-self: start; width: 100%; max-width: none; padding: 0 0 86px; }
+  .bfc .tabs { padding: 4px 8px calc(4px + env(safe-area-inset-bottom)); }
+  .bfc .tabs button { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 50px; }
+  .bfc .tabs svg { margin: 0; }
+  .bfc .count-badge { position: static; }
+  .bfc .alert { margin-bottom: 8px; }
+  .bfc .group { margin-top: 14px; }
+  .bfc .group h2 { margin-bottom: 6px; }
+  .bfc .group ul { gap: 10px; }
+  .bfc .card, .bfc .panel { padding: 14px; }
+  .bfc .settings { column-gap: 10px; }
+  .bfc .panel { margin-bottom: 10px; }
+  .bfc .line { min-height: 54px; }
+  .bfc .tray { margin: 8px 0; }
+  .bfc .home { gap: 14px; }
+  .bfc .cal-head { justify-content: flex-start; gap: 8px; margin-bottom: 4px; }
+  .bfc .cal-head .plan { display: inline-flex; margin-left: auto; }
+  .bfc .plan-wide { display: none; }
+  .bfc .meals { gap: 8px; }
+  .bfc .meal { padding: 10px 14px; }
+  .bfc .main-food { font-size: 22px; line-height: 1.25; }
+  .bfc .meal-actions { margin-top: 6px; }
+  .bfc .meal-actions .btn { min-height: 48px; }
+  .bfc .grid { gap: 3px; }
+  .bfc .wd { padding: 0; }
+  .bfc .legend { margin: 6px 0 0; gap: 2px 16px; }
+}
+/* 태블릿 가로: 한 달 전체가 한 화면에 들어오고, 오늘 칸만 따로 넘긴다 */
+@media (min-width: 1000px) and (orientation: landscape) and (min-height: 600px) {
+  .bfc body[data-tab="calendar"] { height: 100vh; height: 100dvh; }
+  .bfc [data-tab="calendar"] #view { display: flex; flex-direction: column; align-self: stretch; min-height: 0; padding-bottom: calc(64px + env(safe-area-inset-bottom)); overflow-y: auto; }
+  .bfc [data-tab="calendar"] .home { flex: 1; grid-template-rows: minmax(0, 1fr); align-items: stretch; min-height: 480px; }
+  .bfc .calendar { display: flex; flex-direction: column; min-height: 0; }
+  .bfc .grid { flex: 1; grid-template-rows: auto; grid-auto-rows: minmax(0, 1fr); min-height: 0; }
+  .bfc .today { min-height: 0; overflow-y: auto; }
+  .bfc .day { gap: 1px; min-height: 0; padding: 3px 4px; overflow: hidden; }
+  .bfc .day .num { flex-wrap: nowrap; font-size: 17px; line-height: 20px; }
+  .bfc .dot { gap: 2px; line-height: 16px; }
+  .bfc .dot em { font-size: 14px; }
+  .bfc .dot .food { width: 15px; height: 15px; }
+  .bfc .dot i { width: 13px; height: 14px; border-radius: 4px; font-size: 11px; }
+}
+@media (min-width: 1000px) {
   .bfc .alert { display: flex; align-items: center; gap: 8px 20px; padding: 10px 16px; }
   .bfc .alert h2 { flex: none; margin: 0; }
   .bfc .alert ul { flex: 1; margin: 0; }
   .bfc .alert p { flex: 1; }
   .bfc .alert .row { flex: none; margin: 0 0 0 auto; }
 }
-@media (max-width: 1023px) {
+@media (max-width: 999px) {
+  .bfc #view { padding-bottom: 96px; }
+  .bfc .nag button { min-height: 46px; padding: 4px 12px; }
+  .bfc .tabs { padding-top: 4px; }
+  .bfc .tabs button { min-height: 54px; padding: 2px; }
+  .bfc .tabs svg { width: 24px; height: 24px; margin-bottom: 0; }
+  .bfc .toast { bottom: calc(74px + env(safe-area-inset-bottom)); }
+  .bfc #view .btn { min-height: 48px; }
+  .bfc .home { gap: 14px; }
+  .bfc .today > h2, .bfc .cal-head h2 { font-size: 22px; }
+  .bfc .meals { gap: 8px; }
+  .bfc .meal { padding: 10px 12px; }
+  .bfc .main-food { font-size: 21px; line-height: 1.3; }
+  .bfc .veg-list { gap: 0 12px; font-size: 17px; }
+  .bfc .meal-actions { margin-top: 6px; }
+  .bfc .cal-head { margin-bottom: 4px; }
+  .bfc .wd { padding: 0; }
+  .bfc .grid { gap: 3px; }
+  .bfc .day { min-height: 92px; }
+  .bfc .legend { margin: 8px 0; gap: 2px 14px; }
+  .bfc .alert { margin-bottom: 8px; padding: 12px; }
+  .bfc .group { margin-top: 14px; }
+  .bfc .group h2 { margin-bottom: 6px; }
+  .bfc .group ul { gap: 8px; }
+  .bfc .card { padding: 12px; }
+  .bfc .tray { margin: 8px 0; padding: 4px; }
+  .bfc .count button { height: 50px; }
+  .bfc .count input { height: 48px; font-size: 26px; }
+  .bfc .card dl { margin-top: 8px; }
+  .bfc .panel { margin-bottom: 8px; }
+  .bfc .line { min-height: 54px; }
   .bfc .home { grid-template-columns: minmax(0, 1fr); }
   .bfc .today { order: 0; }
   .bfc .group ul { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -228,15 +331,18 @@
 @media (max-width: 719px) {
   .bfc .group ul { grid-template-columns: minmax(0, 1fr); }
   .bfc .settings { columns: 1; }
-  .bfc .day { align-items: center; min-height: 112px; padding: 5px 2px; }
+  .bfc .day { align-items: center; min-height: 86px; padding: 3px 1px; }
   .bfc .day .num { justify-content: center; }
   .bfc .day .num small, .bfc .dot em { display: none; }
+  .bfc .dot { gap: 2px; }
+  .bfc .dot i { width: 16px; height: 16px; border-radius: 5px; font-size: 12px; }
   .bfc .sheet .result { bottom: -20px; margin: 0 -16px; padding: 12px 16px; }
-  .bfc .top { padding: 14px 16px 8px; }
-  .bfc .top h1 { font-size: 24px; }
-  .bfc #view { padding: 4px 16px 130px; }
+  .bfc .top { padding: 8px 12px 4px; }
+  .bfc .top h1 { font-size: 22px; }
+  .bfc .nag { padding: 2px 12px 6px; }
+  .bfc #view { padding: 2px 12px 90px; }
   .bfc .sheet { padding: 20px 16px; }
-  .bfc .panel { padding: 18px 16px; }
+  .bfc .panel { padding: 14px 12px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .bfc .toast { transition: none; }

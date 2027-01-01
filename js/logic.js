@@ -114,8 +114,8 @@ export function vegCounts(settings, proteinGrams) {
 /* ---------- 백업 ---------- */
 export const BACKUP_APP = 'baby-food-calendar';
 export function makeBackup(data, today) {
-  const { ingredients, stockLogs, meals, settings } = data;
-  return { app: BACKUP_APP, version: 1, savedOn: today, data: { ingredients, stockLogs, meals, settings } };
+  const { ingredients, stockLogs, meals, shopping = [], settings } = data;
+  return { app: BACKUP_APP, version: 1, savedOn: today, data: { ingredients, stockLogs, meals, shopping, settings } };
 }
 /** 읽은 글자를 검사해 data 를 돌려준다. 잘못된 파일이면 Error */
 export function readBackup(text) {
@@ -123,15 +123,16 @@ export function readBackup(text) {
   try { file = JSON.parse(text); } catch { throw new Error('백업 파일이 아니에요.'); }
   if (file?.app !== BACKUP_APP || !file.data) throw new Error('이유식 달력 백업 파일이 아니에요.');
   if (file.version !== 1) throw new Error('더 새로운 앱에서 만든 백업이에요. 앱을 새로고침해 주세요.');
-  const { ingredients, stockLogs, meals, settings } = file.data;
+  const { ingredients, stockLogs, meals, shopping, settings } = file.data;
   const okId = (x) => x && typeof x.id === 'string' && /^[\w-]{1,100}$/.test(x.id);
   const unique = (list) => new Set(list.map((x) => x.id)).size === list.length;
-  const ok = [ingredients, stockLogs, meals].every((l) => Array.isArray(l) && l.every(okId) && unique(l))
+  const ok = [ingredients, stockLogs, meals, shopping ?? []].every((l) => Array.isArray(l) && l.every(okId) && unique(l))
     && ingredients.every((i) => typeof i.name === 'string' && i.gramsPerCube > 0
       && CATEGORIES.some((c) => c.id === i.category) && STATUSES.some((s) => s.id === i.status))
     && stockLogs.every((l) => typeof l.ingredientId === 'string' && Number.isInteger(l.change))
     && meals.every((m) => isDate(m.date) && SLOTS.some((s) => s.id === m.slot) && Array.isArray(m.items)
       && m.items.every((it) => typeof it.ingredientId === 'string' && Number.isInteger(it.cubes)))
+    && (shopping ?? []).every((x) => typeof x.name === 'string' && typeof x.done === 'boolean' && Number.isFinite(x.at))
     && settings && typeof settings === 'object' && !Array.isArray(settings);
   if (!ok) throw new Error('백업 파일 내용이 깨져 있어요. 지금 기록은 그대로예요.');
   const s = {};
@@ -144,5 +145,6 @@ export function readBackup(text) {
     if (!good) throw new Error('백업 파일의 설정이 깨져 있어요. 지금 기록은 그대로예요.');
     s[key] = v;
   }
-  return { ingredients, stockLogs, meals, settings: s };
+  // 살 것이 생기기 전의 백업에는 shopping 이 없다
+  return { ingredients, stockLogs, meals, ...(shopping && { shopping }), settings: s };
 }

@@ -1,8 +1,8 @@
 // 인터넷이 끊겨도 앱이 열리게 한다. 기록은 여기서 다루지 않는다 (Firestore 가 따로 저장)
-const CACHE = 'baby-food-calendar-2';
+const CACHE = 'baby-food-calendar-3';
 const SDK = 'https://www.gstatic.com/firebasejs/13.5.1';
 const SHELL = ['./', 'css/app.css', 'icon.svg', 'icon-192.png', 'icon-512.png', 'manifest.webmanifest',
-  ...['app', 'demo', 'firebase-config', 'foods', 'logic', 'planner', 'store'].map((n) => `js/${n}.js`), 'js/holidays.json',
+  ...['app', 'demo', 'firebase-config', 'foods', 'icons', 'logic', 'planner', 'shop', 'store'].map((n) => `js/${n}.js`), 'js/holidays.json',
   `${SDK}/firebase-app.js`, `${SDK}/firebase-firestore.js`];
 
 self.addEventListener('install', (e) => e.waitUntil(caches.open(CACHE)

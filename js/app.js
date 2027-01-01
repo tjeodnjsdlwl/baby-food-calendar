@@ -8,6 +8,8 @@ import {
   addDays, addMonths, availableStock, buildPlan, checkMeal, kindOf, koDate, lowStock, makeItem, makeMeal, mealId,
   monthEnd, monthStats, otherMeal, planMark, pushMeals, recommend, runOutDate, shortMeals, signature, weekday,
 } from './planner.js';
+import { foodIcon } from './icons.js';
+import { autoId, shopList } from './shop.js';
 import { demoData } from './demo.js';
 import { currentCode, openCloudStore, openMemoryStore, parseCode, rememberCode } from './store.js';
 
@@ -32,10 +34,11 @@ let drawn = ''; // 지금 그려 둔 화면의 구조. 개수만 바뀌면 다�
 const ICONS = {
   calendar: '<rect x="4" y="5" width="16" height="15" rx="3"/><path d="M4 10h16M9 3v4M15 3v4"/>',
   stock: '<rect x="4" y="4" width="7" height="7" rx="2"/><rect x="13" y="4" width="7" height="7" rx="2"/><rect x="4" y="13" width="7" height="7" rx="2"/><rect x="13" y="13" width="7" height="7" rx="2"/>',
+  shop: '<path d="M5 8h14l-1 12H6L5 8Z"/><path d="M9 8V7a3 3 0 0 1 6 0v1"/>',
   stats: '<path d="M6 20v-7M12 20V5M18 20v-10"/>',
   settings: '<path d="M4 8h9M19 8h1M4 16h1M11 16h9"/><circle cx="16" cy="8" r="3"/><circle cx="8" cy="16" r="3"/>',
 };
-const TABS = [['calendar', '달력'], ['stock', '재고'], ['stats', '통계'], ['settings', '설정']];
+const TABS = [['calendar', '달력'], ['stock', '재고'], ['shop', '살 것'], ['stats', '통계'], ['settings', '설정']];
 
 /* ---------- 알림과 창 ---------- */
 let toastTimer;
@@ -89,12 +92,15 @@ function showError(e) {
 function render(force = false) {
   if (!data) return;
   $('#tabs').hidden = false;
+  const shop = shopList(data, today);
   $('#tabs').innerHTML = TABS.map(([id, name]) => `<button data-tab="${id}" ${id === tab ? 'aria-current="page"' : ''}>
-    <svg viewBox="0 0 24 24" aria-hidden="true">${ICONS[id]}</svg>${name}</button>`).join('');
+    <svg viewBox="0 0 24 24" aria-hidden="true">${ICONS[id]}</svg>${name}${id === 'shop' && shop.open.length ? `<b class="count-badge"><span class="sr">, 남은 것 </span>${shop.open.length}<span class="sr">개</span></b>` : ''}</button>`).join('');
+  document.body.dataset.tab = tab;
   $('#title').textContent = tab === 'calendar' ? '이유식 달력' : TABS.find(([id]) => id === tab)[1];
   renderSync();
+  renderNag(shop.open);
   if (force) drawn = '';
-  ({ calendar: renderCalendar, stats: renderStats, stock: renderStock, settings: renderSettings })[tab]();
+  ({ calendar: renderCalendar, stats: renderStats, stock: renderStock, shop: renderShop, settings: renderSettings })[tab]();
   if (openDate) drawDay();
 }
 function renderSync() {
@@ -105,19 +111,61 @@ function renderSync() {
 }
 const preview = () => (code ? '' : '<p class="notice">둘러보기 화면이에요. 예시 재료가 들어 있고, 누른 내용은 저장되지 않아요.</p>');
 
+/* ---------- 살 것 ---------- */
+// 다 살 때까지 모든 화면 위에 남는 알림
+function renderNag(open) {
+  const el = $('#nag');
+  el.hidden = !open.length || tab === 'shop';
+  const names = open.slice(0, 4).map((r) => `${foodIcon(r.name)}${esc(r.name)}${!r.ingredientId ? '' : r.owned > 0 ? ` ${r.owned}개 남음` : ' 다 떨어짐'}`).join(', ');
+  el.innerHTML = el.hidden ? '' : `<button data-tab="shop"><b>살 것 ${open.length}개</b><span>${names}${open.length > 4 ? ` 외 ${open.length - 4}개` : ''}</span><em>목록 보기</em></button>`;
+}
+function renderShop() {
+  if (drawn !== 'shop') { // 적는 중에 다른 기기에서 바꿔도 글자가 지워지지 않게 목록만 다시 그린다
+    drawn = 'shop';
+    view.innerHTML = `${preview()}<form id="shop-add" class="shop-add" novalidate><label class="field">사야 할 것<input name="name" maxlength="40" autocomplete="off" enterkeyhint="done"></label><button class="btn primary">추가</button><p class="error" role="alert"></p></form><div id="shop-list"></div>`;
+  }
+  const { open, bought } = shopList(data, today);
+  const why = (r) => (!r.ingredientId ? '' : `<small>${r.owned > 0 ? `${r.owned}개 남음` : '다 떨어졌어요'}${r.runOut ? `, ${outText(r.runOut)}` : ''}</small>`);
+  $('#shop-list').innerHTML = `${open.length ? `<ul class="shop">${open.map((r) => `<li>${foodIcon(r.name)}<div><b>${esc(r.name)}</b>${why(r)}</div>${r.ingredientId ? '' : `<button class="btn small" data-shop-del="${esc(r.id)}" aria-label="${esc(r.name)} 지우기">지우기</button>`}<button class="btn small primary" data-buy="${esc(r.id)}" aria-label="${esc(r.name)} 샀어요">샀어요</button></li>`).join('')}</ul>`
+    : '<section class="empty small"><p>지금은 살 것이 없어요.</p></section>'}
+    <p class="hint">곧 떨어지는 재료는 저절로 들어와요. 사서 큐브를 만들면 재고에 개수를 더해 주세요.</p>
+    ${bought.length ? `<section class="group"><h2>산 것 <small>${bought.length}개</small></h2><div class="shop bought">${bought.map((r) => `<div class="shop-row">${foodIcon(r.name)}<b>${esc(r.name)}</b><button class="btn small" data-unbuy="${esc(r.id)}" aria-label="${esc(r.name)} 다시 살 것으로">되돌리기</button></div>`).join('')}</div>${bought.some((r) => !r.ingredientId) ? '<button class="btn wide" data-shop-clear>산 것 비우기</button>' : ''}</section>` : ''}`;
+}
+async function addShop(form) {
+  const name = form.elements.name.value.trim().replace(/\s+/g, ' ');
+  const same = shopList(data, today).open.some((r) => normalizeName(r.name) === normalizeName(name));
+  $('.error', form).textContent = !name ? '사야 할 것을 적어 주세요.' : same ? '이미 목록에 있어요.' : '';
+  if (!name || same) return;
+  const id = newId();
+  if (await save([{ list: 'shopping', id, data: { id, name, done: false, at: Date.now() } }])) { form.elements.name.value = ''; form.elements.name.focus(); }
+}
+async function buy(id) {
+  const old = data.shopping.find((r) => r.id === id);
+  const item = shopList(data, today).open.find((r) => r.id === id);
+  if (!item) return;
+  const next = { id, name: item.name, done: true, at: Date.now(), ...(item.ingredientId && { ingredientId: item.ingredientId }) };
+  if (await save([{ list: 'shopping', id, data: next }])) toast(`${item.name} 샀어요`, { label: '되돌리기', run: () => save([{ list: 'shopping', id, data: old }]) });
+}
+function unbuy(id) {
+  const r = data.shopping.find((x) => x.id === id);
+  if (r) save([{ list: 'shopping', id, data: r.ingredientId ? null : { ...r, done: false } }]);
+}
+async function dropShop(list, text) {
+  if (list.length && await save(list.map((r) => ({ list: 'shopping', id: r.id })))) toast(text, { label: '되돌리기', run: () => save(list.map((r) => ({ list: 'shopping', id: r.id, data: r }))) });
+}
+
 /* ---------- 부족 알림 ---------- */
 const outText = (r) => (!r ? '' : r.date === today ? '오늘 떨어져요' : `${koDate(r.date)}${r.exact ? '에' : '쯤'} 떨어져요`);
 function lowPanel() {
   const low = lowStock(data, today);
   if (!low.length) return '';
-  return `<section class="alert"><h2>곧 떨어지는 재료</h2><ul>${low.map((r) => `<li><b>${esc(r.name)}</b><span>${r.owned > 0 ? `${r.owned}개 남음` : '다 떨어졌어요'}${r.runOut ? `, ${outText(r.runOut)}` : ''}</span></li>`).join('')}</ul>
-    <button class="btn" data-recommend>추천 보기</button></section>`;
+  return `<section class="alert"><h2>곧 떨어지는 재료</h2><ul>${low.map((r) => `<li>${foodIcon(r.name)}<b>${esc(r.name)}</b><span>${r.owned > 0 ? `${r.owned}개 남음` : '다 떨어졌어요'}${r.runOut ? `, ${outText(r.runOut)}` : ''}</span></li>`).join('')}</ul></section>`;
 }
 function openRecommend() {
   const list = recommend(data, today);
   const el = $('#sheet');
   el.innerHTML = `<div class="stack"><h2>다음에 만들 재료</h2>${list.length
-    ? `<ul class="advice">${list.map((r) => `<li><b>${esc(r.name)}</b>${r.first ? ' <span class="tag">추천받고 싶은 재료</span>' : ''}<p>${esc(r.text)}</p></li>`).join('')}</ul>`
+    ? `<ul class="advice">${list.map((r) => `<li>${foodIcon(r.name, data.ingredients.find((i) => i.id === r.id)?.category)}<b>${esc(r.name)}</b>${r.first ? ' <span class="tag">추천받고 싶은 재료</span>' : ''}<p>${esc(r.text)}</p></li>`).join('')}</ul>`
     : '<p>지금은 재료가 넉넉해요.</p>'}<button class="btn wide" data-close>닫기</button></div>`;
   el.showModal();
 }
@@ -147,11 +195,10 @@ function mealBlock(date, slot, short) {
     done: `<button class="btn" data-undone="${id}">완료 취소</button>`,
     missed: `<button class="btn" data-done="${id}">먹었어요로 바꾸기</button>`,
   }[meal.status];
-  return `<li class="meal ${state}"><div class="meal-head"><h3>${slot.label}</h3>${meal.locked && meal.status === 'planned' ? '<span class="tag">고정</span>' : ''}${badge(state)}</div>
-    <p class="main-food">${esc(main?.name ?? '채소만')}${main ? ` <small>${main.grams}g</small>` : ''}</p>
-    <p class="veg-list">${vegs.map((i) => `<span>${esc(i.name)} <small>${i.cubes > 1 ? `${i.cubes}개 ` : ''}${i.grams}g</small></span>`).join('')}</p>
-    ${vegs.some((i) => i.cubes > 1) && meal.status === 'planned' ? '<p class="hint">채소 종류가 부족해서 같은 채소를 2개 넣었어요.</p>' : ''}
-    <p class="total">죽 ${meal.baseGrams}g까지 모두 <b>${meal.totalGrams}g</b></p><div class="meal-actions">${actions}</div></li>`;
+  return `<li class="meal ${state}"><div class="meal-head"><h3>${slot.label} <small>죽 ${meal.baseGrams}g 포함 <b>${meal.totalGrams}g</b></small></h3>${meal.locked && meal.status === 'planned' ? '<span class="tag">고정</span>' : ''}${badge(state)}</div>
+    <p class="main-food">${main ? foodIcon(main.name, main.category) : ''}${esc(main?.name ?? '채소만')}${main ? ` <small>${main.grams}g</small>` : ''}</p>
+    <p class="veg-list">${vegs.map((i) => `<span>${foodIcon(i.name, i.category)}${esc(i.name)} <small>${i.cubes > 1 ? `${i.cubes}개 ` : ''}${i.grams}g</small></span>`).join('')}</p>
+    ${vegs.some((i) => i.cubes > 1) && meal.status === 'planned' ? '<p class="hint">채소 종류가 부족해서 같은 채소를 2개 넣었어요.</p>' : ''}<div class="meal-actions">${actions}</div></li>`;
 }
 const dayBlocks = (date, short) => `<ul class="meals">${SLOTS.map((s) => mealBlock(date, s, short)).join('')}</ul>`;
 const openMeals = (date) => data.meals.filter((m) => m.date === date && m.status === 'planned');
@@ -167,18 +214,17 @@ function renderCalendar() {
   const hasFood = data.ingredients.some((i) => i.status === 'eating');
   view.innerHTML = `${preview()}
     ${late ? `<section class="alert ask"><h2>${late === addDays(today, -1) ? '어제' : koDate(late)} 이유식, 다 먹었나요?</h2><div class="row"><button class="btn primary" data-dayall="${late}">다 먹었어요</button><button class="btn" data-daymissed="${late}">다 못 먹었어요</button><button class="btn" data-date="${late}">끼니별로 고르기</button></div></section>` : ''}
-    ${lowPanel()}
     ${stale ? '<section class="alert ask"><h2>재고나 설정이 바뀌었어요</h2><p>지금 식단은 그대로예요. 바뀐 재고로 다시 짤까요?</p><div class="row"><button class="btn primary" data-plan>다시 짜기</button><button class="btn" data-keep>그대로 두기</button></div></section>' : ''}
     <div class="home">
       <section class="today" aria-labelledby="today-title"><h2 id="today-title">오늘 <small>${fullDate(today)}</small></h2>
         ${waiting ? `<button class="btn primary big wide" data-dayall="${today}">오늘 전부 완료</button>` : ''}
         ${SLOTS.some((s) => getMeal(today, s.id)) ? dayBlocks(today, short) : `<div class="empty small"><p>${hasFood ? '오늘 식단이 아직 없어요.' : '냉동실에 있는 큐브를 적으면 식단을 짤 수 있어요.'}</p><button class="btn primary" ${hasFood ? 'data-plan' : 'data-tab="stock"'}>${hasFood ? '식단 짜기' : '재고 적기'}</button></div>`}
         ${waiting > 1 ? `<button class="btn wide" data-daymissed="${today}">오늘 ${waiting === 3 ? '하루 전체를' : '남은 끼니를'} 못 먹었어요</button>` : ''}</section>
-      <section class="calendar" aria-label="달력"><div class="cal-head"><button class="btn small" data-month="-1" aria-label="지난달">‹</button><h2>${Number(month.slice(0, 4))}년 ${Number(month.slice(5))}월</h2><button class="btn small" data-month="1" aria-label="다음 달">›</button></div>
+      <section class="calendar" aria-label="달력"><div class="cal-head"><button class="btn small" data-month="-1" aria-label="지난달">‹</button><h2>${Number(month.slice(0, 4))}년 ${Number(month.slice(5))}월</h2><button class="btn small" data-month="1" aria-label="다음 달">›</button><button class="btn primary small plan" data-plan>식단 짜기</button></div>
         <div class="grid">${[...'일월화수목금토'].map((d, i) => `<b class="wd ${i ? '' : 'red'}">${d}</b>`).join('')}${cells.map((d) => (d ? dayCell(d, short) : '<span></span>')).join('')}</div>
-        <p class="legend">${Object.keys(STATES).map(badge).join('')}</p>
+        <p class="legend">${Object.keys(STATES).filter((k) => k !== 'planned').map(badge).join('')}</p>
         ${holidays.years.includes(Number(month.slice(0, 4))) ? '' : `<p class="hint">${month.slice(0, 4)}년 공휴일은 아직 들어 있지 않아요.</p>`}
-        <button class="btn primary wide" data-plan>식단 짜기</button></section>
+        <button class="btn primary wide plan-wide" data-plan>식단 짜기</button></section>
     </div>`;
 }
 function dayCell(date, short) {
@@ -187,7 +233,7 @@ function dayCell(date, short) {
   const said = meals.filter(([, m]) => m).map(([s, m]) => `${s.label} ${mainItem(m)?.name ?? ''} ${STATES[stateOf(m, short)][1]}`).join(', ');
   return `<button class="day ${date === today ? 'now' : ''}" data-date="${date}" aria-label="${esc(`${fullDate(date)}${holiday ? ` ${holiday}` : ''}. ${said || '식단 없음'}`)}">
     <span class="num ${holiday || !weekday(date) ? 'red' : ''}">${Number(date.slice(8))}${holiday ? `<small>${esc(holiday)}</small>` : ''}</span>
-    ${meals.map(([, m]) => { if (!m) return ''; const st = stateOf(m, short); return `<span class="dot ${st}"><i>${STATES[st][0]}</i><em>${esc(shortName(mainItem(m)))}</em></span>`; }).join('')}</button>`;
+    ${meals.map(([, m]) => { if (!m) return ''; const st = stateOf(m, short); return `<span class="dot ${st}">${st === 'planned' ? '' : `<i>${STATES[st][0]}</i>`}${mainItem(m) ? foodIcon(mainItem(m).name, mainItem(m).category) : ''}<em>${esc(shortName(mainItem(m)))}</em></span>`; }).join('')}</button>`;
 }
 function drawDay() {
   const el = $('#day');
@@ -281,7 +327,7 @@ function openChange(id) {
     return ing ? makeItem(ing, n) : old.items.find((x) => x.ingredientId === i);
   }).sort((a, b) => isFood(b.category) - isFood(a.category));
   el.innerHTML = `<div class="stack"><h2>${koDate(date)} ${label(SLOTS, slot)} 바꾸기</h2><button class="btn" data-shuffle>다른 조합으로</button>
-    ${rows.length ? CATEGORIES.map((c) => { const list = rows.filter((i) => i.category === c.id); return list.length ? `<h3>${c.label}</h3><ul class="choose">${list.map((i) => `<li data-pick="${esc(i.id)}"><span><b>${esc(i.name)}</b><small>1개 ${i.gramsPerCube}g, 쓸 수 있는 수 ${Math.max(0, avail.get(i.id))}개</small></span><button data-by="-1" aria-label="${esc(i.name)} 빼기">−</button><output></output><button data-by="1" aria-label="${esc(i.name)} 넣기">+</button></li>`).join('')}</ul>` : ''; }).join('') : '<p>쓸 수 있는 큐브가 없어요. 재고를 먼저 적어 주세요.</p>'}
+    ${rows.length ? CATEGORIES.map((c) => { const list = rows.filter((i) => i.category === c.id); return list.length ? `<h3>${c.label}</h3><ul class="choose">${list.map((i) => `<li data-pick="${esc(i.id)}"><span><b>${foodIcon(i.name, i.category)}${esc(i.name)}</b><small>1개 ${i.gramsPerCube}g, 쓸 수 있는 수 ${Math.max(0, avail.get(i.id))}개</small></span><button data-by="-1" aria-label="${esc(i.name)} 빼기">−</button><output></output><button data-by="1" aria-label="${esc(i.name)} 넣기">+</button></li>`).join('')}</ul>` : ''; }).join('') : '<p>쓸 수 있는 큐브가 없어요. 재고를 먼저 적어 주세요.</p>'}
     <div class="result" role="status"></div><div class="actions"><button class="btn" data-close>닫기</button><button class="btn primary" data-save>이대로 넣기</button></div>
     ${old?.locked ? '<button class="btn wide" data-unlock>고정 풀기</button>' : ''}</div>`;
   const draw = () => {
@@ -341,8 +387,8 @@ function renderStats() {
     <div class="settings">
       <section class="panel"><h2>끼니</h2><dl class="facts"><div><dt>완료</dt><dd>${s.done}끼</dd></div><div><dt>못 먹음</dt><dd>${s.missed}끼</dd></div><div><dt>완료율</dt><dd>${s.rate === null ? '없음' : `${s.rate}%`}</dd></div></dl>
         <p class="hint">${had ? `완료한 끼니가 ${diff(s.done, before.done, '끼')}.` : '지난달 기록은 없어요.'} 완료율은 먹은 끼니와 못 먹은 끼니만 세요.</p></section>
-      <section class="panel"><h2>단백질</h2><ul class="bars">${s.proteins.map((p) => `<li><span>${esc(p.name)}</span>${bar(p.count, s.done, color[p.name] ?? 'etc')}<b>${p.count}끼${s.done ? `, ${Math.round((p.count / s.done) * 100)}%` : ''}</b></li>`).join('')}</ul></section>
-      <section class="panel"><h2>많이 쓴 재료</h2>${s.ingredients.length ? `<ul class="bars">${s.ingredients.map((i) => `<li><span>${esc(i.name)}</span>${bar(i.cubes, top, i.category)}<b>${i.cubes}개, ${i.grams}g</b>${had ? `<small>${diff(i.cubes, old.get(i.id) ?? 0, '개')}</small>` : ''}</li>`).join('')}</ul>` : '<p class="hint">완료한 끼니가 쌓이면 보여요.</p>'}</section>
+      <section class="panel"><h2>단백질</h2><ul class="bars">${s.proteins.map((p) => `<li><span>${foodIcon(p.name)}${esc(p.name)}</span>${bar(p.count, s.done, color[p.name] ?? 'etc')}<b>${p.count}끼${s.done ? `, ${Math.round((p.count / s.done) * 100)}%` : ''}</b></li>`).join('')}</ul></section>
+      <section class="panel"><h2>많이 쓴 재료</h2>${s.ingredients.length ? `<ul class="bars">${s.ingredients.map((i) => `<li><span>${foodIcon(i.name, i.category)}${esc(i.name)}</span>${bar(i.cubes, top, i.category)}<b>${i.cubes}개, ${i.grams}g</b>${had ? `<small>${diff(i.cubes, old.get(i.id) ?? 0, '개')}</small>` : ''}</li>`).join('')}</ul>` : '<p class="hint">완료한 끼니가 쌓이면 보여요.</p>'}</section>
       <section class="panel"><h2>한 번도 안 쓴 재료</h2><p>${s.unused.length ? esc(s.unused.join(', ')) : '모든 재료를 한 번 이상 썼어요.'}</p></section></div>`;
 }
 
@@ -361,7 +407,7 @@ function card(i) {
   const notes = [`1개 ${i.gramsPerCube}g`];
   if (i.madeOn) notes.push(`${Number(i.madeOn.slice(5, 7))}월 ${Number(i.madeOn.slice(8))}일 만듦`);
   return `<li class="card ${i.category} ${i.status}" data-id="${esc(i.id)}">
-    <div class="card-head"><div><h3>${esc(i.name)}</h3><p>${notes.join(' · ')}</p></div>
+    <div class="card-head"><div><h3>${foodIcon(i.name, i.category)}${esc(i.name)}</h3><p>${notes.join(' · ')}</p></div>
       ${base ? '' : `<button class="btn small" data-edit aria-label="${esc(i.name)} 고치기">고치기</button>`}</div>
     <p class="chips">${i.status === 'wish' ? '<span>추천받고 싶은 재료</span>' : ''}${i.gasGroup ? '<span>가스 재료</span>' : ''}<span class="low" hidden></span></p>
     <div class="tray" aria-hidden="true"></div>
@@ -471,6 +517,7 @@ function openIngredient(id) {
   $('[data-delete]', form)?.addEventListener('click', async () => {
     if (!await ask({ title: `${josa(old.name, '을', '를')} 삭제할까요?`, body: '재고 기록도 함께 지워지고 되돌릴 수 없어요. 잠깐 안 쓰는 거라면 상태를 "제외"로 바꿔 주세요.', ok: '삭제', danger: true })) return;
     const ops = data.stockLogs.filter((l) => l.ingredientId === old.id).map((l) => ({ list: 'stockLogs', id: l.id }));
+    if (data.shopping.some((r) => r.id === autoId(old.id))) ops.push({ list: 'shopping', id: autoId(old.id) });
     bursts.delete(old.id);
     if (await save([...ops, { list: 'ingredients', id: old.id }])) { el.close(); toast(`${josa(old.name, '을', '를')} 삭제했어요`); }
   });
@@ -485,9 +532,10 @@ const NUMBERS = [
   ['minTotal', '한 끼 총량, 가장 적게', 'g', 1, 999], ['maxTotal', '한 끼 총량, 가장 많이', 'g', 1, 999],
   ['lowStockAt', '몇 개 남으면 알릴까요?', '개', 0, 99],
 ];
+const ROW_FOOD = { riceGrams: '쌀죽', grainGrams: '잡곡', meatGrams: '소고기', proteinGrams: '두부', vegGrams: '당근' };
 const numberRow = (key) => {
   const [, name, unit] = NUMBERS.find((n) => n[0] === key);
-  return `<label class="line">${name}<span class="num"><input data-number="${key}" inputmode="numeric" maxlength="3" autocomplete="off">${unit}</span></label>`;
+  return `<label class="line"><span>${key.endsWith('Grams') ? foodIcon(ROW_FOOD[key]) : ''}${name}</span><span class="num"><input data-number="${key}" inputmode="numeric" maxlength="3" autocomplete="off">${unit}</span></label>`;
 };
 function renderSettings() {
   const s = data.settings;
@@ -503,7 +551,7 @@ function renderSettings() {
       <section class="panel"><h2>같이 안 넣는 조합</h2><p class="hint">흔히 알려진 음식 궁합이에요. 먹으면 위험하다는 뜻은 아니에요.</p>
         <ul class="pairs">${s.pairRules.map((r, n) => `<li><div><b>${esc(r.a)} + ${esc(r.b)}</b><small>${esc(r.reason)}</small></div><button class="btn small" data-unpair="${n}" aria-label="${esc(r.a)}와 ${esc(r.b)} 조합 빼기">빼기</button></li>`).join('') || '<li>정해 둔 조합이 없어요.</li>'}</ul>
         <form id="pair" class="pair" novalidate><label class="field">재료 하나<input name="a" maxlength="20" autocomplete="off"></label><label class="field">같이 안 넣을 재료<input name="b" maxlength="20" autocomplete="off"></label><label class="field full">이유 (안 적어도 돼요)<input name="reason" maxlength="60" autocomplete="off"></label><p class="error full" role="alert"></p><button class="btn full">조합 추가</button></form></section>
-      <section class="panel"><h2>백업</h2><p class="hint">재료, 재고, 식단, 설정을 파일 하나로 저장해요. 생년월일도 들어 있으니 다른 사람에게 보내지 마세요.</p>
+      <section class="panel"><h2>백업</h2><p class="hint">재료, 재고, 식단, 살 것, 설정을 파일 하나로 저장해요. 생년월일도 들어 있으니 다른 사람에게 보내지 마세요.</p>
         <div class="stack"><button class="btn primary" data-export>백업 파일 저장</button><label class="btn file">백업 파일 불러오기<input type="file" accept=".json,application/json" data-import></label></div></section>
       <section class="panel"><h2>함께 보기</h2>${code
     ? '<p>아래 링크를 폰과 태블릿에서 열면 같은 기록이 보여요. 링크를 받은 사람은 누구나 보고 고칠 수 있으니 가족에게만 보내 주세요.</p><button class="btn primary wide" data-share>공유 링크 보내기</button>'
@@ -536,9 +584,10 @@ async function importBackup(file) {
   try { next = readBackup(await file.text()); } catch (e) { toast(e.message); return; }
   const ok = await ask({
     title: '이 백업으로 바꿀까요?', danger: true, ok: '백업으로 바꾸기',
-    body: `백업에는 재료 ${next.ingredients.length}가지, 식단 ${next.meals.length}끼가 있어요. 지금 있는 재료 ${data.ingredients.length}가지와 식단 ${data.meals.length}끼는 사라져요.`,
+    body: `백업에는 재료 ${next.ingredients.length}가지, 식단 ${next.meals.length}끼${next.shopping ? `, 살 것 ${next.shopping.length}개` : ''}가 있어요. 지금 있는 재료 ${data.ingredients.length}가지와 식단 ${data.meals.length}끼${next.shopping ? `, 살 것 ${data.shopping.length}개` : ''}는 사라져요.`,
   });
   if (!ok) return;
+  next.shopping ??= data.shopping;
   bursts.clear();
   try { await store.replaceAll(next); toast('백업을 불러왔어요'); } catch (e) { showError(e); }
 }
@@ -559,6 +608,10 @@ document.addEventListener('click', async (e) => {
     if (next >= 0 && next <= 999) save([logStock(id, Number(d.step), 'step')]);
   } else if (d.unpair) saveSettings({ pairRules: data.settings.pairRules.filter((_, n) => n !== Number(d.unpair)) });
   else if ('export' in d) exportBackup();
+  else if (d.buy) buy(d.buy);
+  else if (d.unbuy) unbuy(d.unbuy);
+  else if (d.shopDel) dropShop(data.shopping.filter((r) => r.id === d.shopDel), '목록에서 지웠어요');
+  else if ('shopClear' in d) dropShop(data.shopping.filter((r) => r.done && !r.ingredientId), '산 것을 비웠어요');
   else if ('recommend' in d) openRecommend();
   else if ('plan' in d) openPlan();
   else if ('keep' in d) saveSettings({ planMark: planMark(data) });
@@ -601,6 +654,7 @@ view.addEventListener('change', async (e) => {
 view.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.matches('.count input, [data-number]')) e.target.blur(); });
 view.addEventListener('focusin', (e) => { if (e.target.matches('.count input, [data-number]')) e.target.select(); });
 view.addEventListener('submit', (e) => {
+  if (e.target.id === 'shop-add') { e.preventDefault(); addShop(e.target); return; }
   if (e.target.id !== 'pair') return;
   e.preventDefault();
   const f = e.target.elements;
@@ -617,6 +671,7 @@ function showGate(title, text) {
   data = null;
   store = null;
   $('#tabs').hidden = true;
+  $('#nag').hidden = true;
   renderSync();
   view.innerHTML = `<form class="gate panel" novalidate><h2>${title}</h2><p>${text}</p><label class="field">공유 링크 붙여 넣기<input name="link" autocomplete="off"></label><p class="error" role="alert"></p><button class="btn primary wide">열기</button></form>`;
   $('form', view).addEventListener('submit', (e) => {
