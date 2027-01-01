@@ -8,7 +8,7 @@ export function demoData(today) {
   const from = addDays(today, -3);
   const data = {
     ingredients: Object.keys(stock).map((name, i) => ({
-      id: `demo-${i}`, name, ...lookupFood(name), status: 'eating', madeOn: addDays(today, -4 - i),
+      id: `demo-${i}`, name, ...lookupFood(name), status: 'eating', madeOn: addDays(today, -4 - i * 2),
       gramsPerCube: lookupFood(name).category === 'veg' ? 15 : 20,
     })),
     stockLogs: Object.values(stock).map((change, i) => ({ id: `demo-log-${i}`, at: 0, ingredientId: `demo-${i}`, change, reason: 'first' })),

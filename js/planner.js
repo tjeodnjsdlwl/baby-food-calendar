@@ -1,6 +1,6 @@
 // 식단 짜기 · 규칙 검사 · 밀기 · 소진일 · 추천 · 통계. 화면과 저장소를 모르는 순수한 계산이다.
 import { isHoney, josa, normalizeName } from './foods.js';
-import { BASES, SLOTS, ageInMonths, stockOf, vegCounts } from './logic.js';
+import { BASES, SLOTS, ageInMonths, stockOf, todayInSeoul, vegCounts } from './logic.js';
 
 /* ---------- 날짜 ---------- */
 const DAY = 86400000;
@@ -96,7 +96,7 @@ function composeMeal({ want, avail, ingredients, settings, today, day, soft, har
   const base = settings.riceGrams + settings.grainGrams;
   const pool = ingredients.filter((i) => i.status === 'eating' && avail.get(i.id) > 0 && !(isHoney(i.name) && !(ageInMonths(settings.birthDate, today) >= 12)))
     .map((i) => ({ ...i, avail: avail.get(i.id) }));
-  const age = (i) => (i.madeOn ? Math.min(60, Math.max(0, daysBetween(i.madeOn, today))) * 0.4 : 0);
+  const age = (i) => (i.madeOn ? Math.min(25, Math.max(0, daysBetween(i.madeOn, today))) * 1.5 : 0);
   const usedIds = new Map();
   const usedKinds = new Set();
   for (const m of day) for (const it of m.items) {
@@ -126,6 +126,27 @@ function composeMeal({ want, avail, ingredients, settings, today, day, soft, har
   return null;
 }
 
+/* ---------- 만든 날짜별 재고 ---------- */
+/** 남은 큐브를 더한 기록별로. 오래된 것부터 쓴 것으로 본다. 날짜를 안 적었으면 재고에 넣은 날이 만든 날이다 */
+export function batchesOf(id, data) {
+  const ing = data.ingredients.find((i) => i.id === id);
+  const dateOf = (l) => l.madeOn || (l.reason === 'first' && ing?.madeOn) || (l.at ? todayInSeoul(new Date(l.at)) : ing?.madeOn || '');
+  const list = data.stockLogs.filter((l) => l.ingredientId === id && l.change > 0)
+    .map((l) => ({ logId: l.id, at: l.at ?? 0, date: dateOf(l), count: l.change }))
+    .sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : a.at - b.at));
+  let used = list.reduce((n, b) => n + b.count, 0) - Math.max(0, stockOf(id, data.stockLogs, data.meals).owned);
+  for (const b of list) { const n = Math.min(used, b.count); b.count -= n; used -= n; }
+  return list.filter((b) => b.count > 0);
+}
+/** 정한 날수보다 오래된 큐브 */
+export function oldStock(data, today) {
+  return [...data.ingredients.filter((i) => i.status === 'eating'), ...(data.settings.trackBase ? BASES : [])].flatMap((i) => {
+    const old = batchesOf(i.id, data).filter((b) => b.date && daysBetween(b.date, today) >= data.settings.oldAfter);
+    return old.length ? [{ id: i.id, name: i.name, category: i.category, count: old.reduce((n, b) => n + b.count, 0), days: daysBetween(old[0].date, today) }] : [];
+  }).sort((a, b) => b.days - a.days);
+}
+const withOldest = (data) => data.ingredients.map((i) => ({ ...i, madeOn: batchesOf(i.id, data)[0]?.date ?? '' }));
+
 /* ---------- 식단 짜기 ---------- */
 export const availableStock = (data, counted) => {
   const map = new Map();
@@ -145,7 +166,8 @@ const ORDERS = [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]
  * 재고가 모자라면 되는 날까지만 만들고 stop 에 이유를 담는다.
  */
 export function buildPlan({ data, from, to, today, allowNoMeat = false }) {
-  const { ingredients, settings } = data;
+  const { settings } = data;
+  const ingredients = withOldest(data);
   const inRange = (m) => m.date >= from && m.date <= to;
   const removed = data.meals.filter((m) => inRange(m) && m.status === 'planned' && !m.locked);
   const kept = data.meals.filter((m) => !removed.includes(m));
@@ -214,7 +236,7 @@ export function otherMeal({ data, date, slot, today, avoid }) {
   const rest = data.meals.filter((m) => m.id !== mealId(date, slot));
   const day = rest.filter((m) => m.date === date && m.status !== 'missed');
   const meat = slot === data.settings.meatSlot && !day.some(hasMeat);
-  const args = { avail: availableStock(data, rest), ingredients: data.ingredients, settings: data.settings, today, day, soft: recentSignatures(rest, date), hard: avoid };
+  const args = { avail: availableStock(data, rest), ingredients: withOldest(data), settings: data.settings, today, day, soft: recentSignatures(rest, date), hard: avoid };
   return composeMeal({ ...args, want: meat ? 'meat' : 'other' });
 }
 

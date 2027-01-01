@@ -6,7 +6,7 @@ import {
 } from './logic.js';
 import {
   addDays, addMonths, availableStock, buildPlan, checkMeal, kindOf, koDate, lowStock, makeItem, makeMeal, mealId,
-  monthEnd, monthStats, otherMeal, planMark, pushMeals, recommend, runOutDate, shortMeals, signature, weekday,
+  monthEnd, monthStats, batchesOf, daysBetween, oldStock, otherMeal, planMark, pushMeals, recommend, runOutDate, shortMeals, signature, weekday,
 } from './planner.js';
 import { foodIcon } from './icons.js';
 import { autoId, shopList } from './shop.js';
@@ -161,6 +161,32 @@ function lowPanel() {
   if (!low.length) return '';
   return `<section class="alert"><h2>곧 떨어지는 재료</h2><ul>${low.map((r) => `<li>${foodIcon(r.name)}<b>${esc(r.name)}</b><span>${r.owned > 0 ? `${r.owned}개 남음` : '다 떨어졌어요'}${r.runOut ? `, ${outText(r.runOut)}` : ''}</span></li>`).join('')}</ul></section>`;
 }
+function oldPanel() {
+  const old = oldStock(data, today);
+  if (!old.length) return '';
+  return `<section class="alert old-alert"><h2>오래된 큐브</h2><ul>${old.map((r) => `<li>${foodIcon(r.name, r.category)}<b>${esc(r.name)}</b><span>${r.count}개, ${r.days}일 됨</span></li>`).join('')}</ul></section>`;
+}
+/** 더한 기록마다 만든 날짜를 고친다 */
+function openDates(id) {
+  const el = $('#sheet');
+  const rows = batchesOf(id, data);
+  const name = stockRows().find((i) => i.id === id)?.name ?? '';
+  el.innerHTML = `<form novalidate><h2>${esc(name)} 만든 날짜</h2><p class="hint">더한 날이 만든 날로 들어가요. 미리 만들어 둔 큐브면 날짜를 바꿔 주세요. 오래된 것부터 쓴 걸로 세요.</p>
+    ${rows.map((b) => `<label class="line"><span>남은 ${b.count}개</span><input type="date" max="${today}" data-log="${esc(b.logId)}" value="${b.date}"></label>`).join('')}
+    <p class="error" role="alert"></p><div class="actions"><button type="button" class="btn" data-close>닫기</button><button class="btn primary">저장</button></div></form>`;
+  $('form', el).addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const inputs = [...el.querySelectorAll('[data-log]')];
+    if (inputs.some((x) => !isDate(x.value) || x.value > today)) { $('.error', el).textContent = '날짜를 다시 확인해 주세요. 오늘보다 뒤는 안 돼요.'; return; }
+    const ops = inputs.flatMap((x) => {
+      const log = data.stockLogs.find((l) => l.id === x.dataset.log);
+      return log && x.value !== rows.find((b) => b.logId === log.id).date ? [{ list: 'stockLogs', id: log.id, data: { ...log, madeOn: x.value } }] : [];
+    });
+    bursts.delete(id);
+    if (!ops.length || await save(ops)) { el.close(); if (ops.length) toast('만든 날짜를 바꿨어요'); }
+  });
+  el.showModal();
+}
 function openRecommend() {
   const list = recommend(data, today);
   const el = $('#sheet');
@@ -214,6 +240,7 @@ function renderCalendar() {
   const hasFood = data.ingredients.some((i) => i.status === 'eating');
   view.innerHTML = `${preview()}
     ${late ? `<section class="alert ask"><h2>${late === addDays(today, -1) ? '어제' : koDate(late)} 이유식, 다 먹었나요?</h2><div class="row"><button class="btn primary" data-dayall="${late}">다 먹었어요</button><button class="btn" data-daymissed="${late}">다 못 먹었어요</button><button class="btn" data-date="${late}">끼니별로 고르기</button></div></section>` : ''}
+    ${oldPanel()}
     ${stale ? '<section class="alert ask"><h2>재고나 설정이 바뀌었어요</h2><p>지금 식단은 그대로예요. 바뀐 재고로 다시 짤까요?</p><div class="row"><button class="btn primary" data-plan>다시 짜기</button><button class="btn" data-keep>그대로 두기</button></div></section>' : ''}
     <div class="home">
       <section class="today" aria-labelledby="today-title"><h2 id="today-title">오늘 <small>${fullDate(today)}</small></h2>
@@ -405,11 +432,11 @@ function tray(n) {
 function card(i) {
   const base = i.category === 'base';
   const notes = [`1개 ${i.gramsPerCube}g`];
-  if (i.madeOn) notes.push(`${Number(i.madeOn.slice(5, 7))}월 ${Number(i.madeOn.slice(8))}일 만듦`);
   return `<li class="card ${i.category} ${i.status}" data-id="${esc(i.id)}">
     <div class="card-head"><div><h3>${foodIcon(i.name, i.category)}${esc(i.name)}</h3><p>${notes.join(' · ')}</p></div>
       ${base ? '' : `<button class="btn small" data-edit aria-label="${esc(i.name)} 고치기">고치기</button>`}</div>
-    <p class="chips">${i.status === 'wish' ? '<span>추천받고 싶은 재료</span>' : ''}${i.gasGroup ? '<span>가스 재료</span>' : ''}<span class="low" hidden></span></p>
+    <button class="dates" data-dates hidden></button>
+    <p class="chips"><span class="low old" hidden></span>${i.status === 'wish' ? '<span>추천받고 싶은 재료</span>' : ''}${i.gasGroup ? '<span>가스 재료</span>' : ''}<span class="low few" hidden></span></p>
     <div class="tray" aria-hidden="true"></div>
     <div class="count"><button data-step="-1" aria-label="${esc(i.name)} 1개 빼기">−</button>
       <label><input inputmode="numeric" maxlength="3" autocomplete="off" aria-label="${esc(i.name)} 보유 개수"><span>개</span></label>
@@ -430,7 +457,7 @@ function renderStock() {
         <section class="group"><h2>${name} <small>${list.length}가지</small></h2><ul>${list.sort((a, b) => a.name.localeCompare(b.name, 'ko')).map(card).join('')}</ul></section>`).join('')}`
       : `${preview()}<section class="empty"><div class="tray big" aria-hidden="true">${'<i class="off"></i>'.repeat(10)}</div><h2>아직 적어 둔 재료가 없어요</h2><p>냉동실에 있는 큐브를 하나씩 적어 주세요.</p><button class="btn primary" data-add>첫 재료 추가</button></section>`;
   }
-  if ($('#low')) $('#low').innerHTML = lowPanel();
+  if ($('#low')) $('#low').innerHTML = oldPanel() + lowPanel();
   for (const el of view.querySelectorAll('.card')) {
     const s = stockOf(el.dataset.id, data.stockLogs, data.meals);
     const input = $('input', el);
@@ -440,9 +467,16 @@ function renderStock() {
     const active = el.classList.contains('eating');
     const out = active ? runOutDate(el.dataset.id, data, today) : null;
     const few = active && s.owned <= data.settings.lowStockAt;
-    $('.low', el).textContent = s.owned < 0 ? '실제 개수를 다시 세어 주세요' : out ? outText(out) : few ? (s.owned ? '얼마 안 남았어요' : '다 떨어졌어요') : '';
-    $('.low', el).hidden = !$('.low', el).textContent;
-    $('.low', el).classList.toggle('calm', !few);
+    const made = batchesOf(el.dataset.id, data);
+    const byDate = [...made.reduce((m, b) => m.set(b.date, (m.get(b.date) ?? 0) + b.count), new Map())];
+    $('.dates', el).hidden = !made.length;
+    $('.dates', el).textContent = made.length ? `만든 날짜 ${byDate.slice(0, 2).map(([d, n]) => `${d ? koDate(d) : '모름'} ${n}개`).join(', ')}${byDate.length > 2 ? ` 외 ${byDate.length - 2}번` : ''}` : '';
+    const days = made[0]?.date ? daysBetween(made[0].date, today) : 0;
+    $('.old', el).hidden = days < data.settings.oldAfter;
+    $('.old', el).textContent = `가장 오래된 것 ${days}일`;
+    $('.few', el).textContent = s.owned < 0 ? '실제 개수를 다시 세어 주세요' : out ? outText(out) : few ? (s.owned ? '얼마 안 남았어요' : '다 떨어졌어요') : '';
+    $('.few', el).hidden = !$('.few', el).textContent;
+    $('.few', el).classList.toggle('calm', !few);
     $('[data-step="-1"]', el).disabled = s.owned <= 0;
   }
 }
@@ -471,7 +505,7 @@ function openIngredient(id) {
     <fieldset><legend>분류</legend><div class="picks four">${radios('category', CATEGORIES, old?.category)}</div></fieldset>
     <div class="two"><label class="field">1개 무게 (g)<input name="grams" inputmode="decimal" maxlength="5" autocomplete="off" value="${old?.gramsPerCube ?? ''}"></label>
     ${old ? '' : '<label class="field">지금 있는 개수<input name="count" inputmode="numeric" maxlength="3" autocomplete="off" value="0"></label>'}</div>
-    <label class="field">만든 날짜 (안 적어도 돼요)<input name="madeOn" type="date" max="${today}" value="${esc(old?.madeOn)}"></label>
+    ${old ? '' : `<label class="field">만든 날짜<input name="madeOn" type="date" max="${today}" value="${today}"></label>`}
     <fieldset><legend>상태</legend><div class="picks">${radios('status', STATUSES, old?.status ?? 'eating')}</div></fieldset>
     <label class="check"><input type="checkbox" name="gas" ${old?.gasGroup ? 'checked' : ''}><span>가스가 차기 쉬운 재료</span></label>
     <label class="check"><input type="checkbox" name="vitc" ${old?.vitaminC ? 'checked' : ''}><span>비타민C가 있는 재료</span></label>
@@ -502,11 +536,11 @@ function openIngredient(id) {
     e.preventDefault();
     const draft = {
       id: old?.id ?? newId(), name: normalizeName(f.name.value), category: f.category.value,
-      gramsPerCube: Number(f.grams.value), madeOn: f.madeOn.value, status: f.status.value,
+      gramsPerCube: Number(f.grams.value), madeOn: old ? old.madeOn ?? '' : f.madeOn.value, status: f.status.value,
       gasGroup: f.gas.checked, vitaminC: f.vitc.checked,
     };
     const count = old ? 0 : parseCount(f.count.value);
-    const problem = f.madeOn.validity.badInput ? '만든 날짜를 다시 확인해 주세요.'
+    const problem = f.madeOn?.validity.badInput ? '만든 날짜를 다시 확인해 주세요.'
       : checkIngredient(draft, { ingredients: data.ingredients, settings: data.settings, today: today })
       || (count === null ? '개수는 0~999 사이 숫자로 적어 주세요.' : '');
     if (problem) { $('.error', form).textContent = problem; return; }
@@ -531,6 +565,7 @@ const NUMBERS = [
   ['proteinGrams', '두부·닭고기 큐브', 'g', 1, 200], ['vegGrams', '채소 등 나머지 큐브', 'g', 1, 200],
   ['minTotal', '한 끼 총량, 가장 적게', 'g', 1, 999], ['maxTotal', '한 끼 총량, 가장 많이', 'g', 1, 999],
   ['lowStockAt', '몇 개 남으면 알릴까요?', '개', 0, 99],
+  ['oldAfter', '만든 지 며칠이면 알릴까요?', '일', 1, 180],
 ];
 const ROW_FOOD = { riceGrams: '쌀죽', grainGrams: '잡곡', meatGrams: '소고기', proteinGrams: '두부', vegGrams: '당근' };
 const numberRow = (key) => {
@@ -547,7 +582,7 @@ function renderSettings() {
       <section class="panel"><h2>한 끼 무게</h2>${['riceGrams', 'grainGrams', 'meatGrams', 'proteinGrams', 'vegGrams', 'minTotal', 'maxTotal'].map(numberRow).join('')}
         <div class="result" id="result" role="status"></div><p class="hint">큐브 무게를 바꿔도 이미 적어 둔 재료는 그대로예요. 재료마다 따로 고칠 수 있어요.</p></section>
       <section class="panel"><h2>고기 먹는 끼니</h2><div class="picks three">${radios('meatSlot', SLOTS)}</div></section>
-      <section class="panel"><h2>재고</h2>${numberRow('lowStockAt')}<label class="check"><input type="checkbox" data-track><span>쌀죽·잡곡 개수도 세기</span></label></section>
+      <section class="panel"><h2>재고</h2>${numberRow('lowStockAt')}${numberRow('oldAfter')}<label class="check"><input type="checkbox" data-track><span>쌀죽·잡곡 개수도 세기</span></label></section>
       <section class="panel"><h2>같이 안 넣는 조합</h2><p class="hint">흔히 알려진 음식 궁합이에요. 먹으면 위험하다는 뜻은 아니에요.</p>
         <ul class="pairs">${s.pairRules.map((r, n) => `<li><div><b>${esc(r.a)} + ${esc(r.b)}</b><small>${esc(r.reason)}</small></div><button class="btn small" data-unpair="${n}" aria-label="${esc(r.a)}와 ${esc(r.b)} 조합 빼기">빼기</button></li>`).join('') || '<li>정해 둔 조합이 없어요.</li>'}</ul>
         <form id="pair" class="pair" novalidate><label class="field">재료 하나<input name="a" maxlength="20" autocomplete="off"></label><label class="field">같이 안 넣을 재료<input name="b" maxlength="20" autocomplete="off"></label><label class="field full">이유 (안 적어도 돼요)<input name="reason" maxlength="60" autocomplete="off"></label><p class="error full" role="alert"></p><button class="btn full">조합 추가</button></form></section>
@@ -599,6 +634,7 @@ document.addEventListener('click', async (e) => {
   const d = b.dataset;
   if (d.tab) { tab = d.tab; render(true); scrollTo(0, 0); }
   else if ('add' in d) openIngredient();
+  else if ('dates' in d) openDates(b.closest('.card').dataset.id);
   else if ('edit' in d) openIngredient(b.closest('.card').dataset.id);
   else if ('close' in d) b.closest('dialog').close();
   else if (d.step) {

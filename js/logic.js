@@ -21,7 +21,7 @@ export const DEFAULT_SETTINGS = {
   riceGrams: 50, grainGrams: 30,
   meatGrams: 20, proteinGrams: 20, vegGrams: 15,
   minTotal: 140, maxTotal: 150,
-  meatSlot: 'lunch', lowStockAt: 2, trackBase: false,
+  meatSlot: 'lunch', lowStockAt: 2, oldAfter: 14, trackBase: false,
   planMark: '', // 식단을 짤 때의 재고·설정 표시. 지금과 다르면 다시 짜기를 권한다
   pairRules: [
     { a: '시금치', b: '두부', reason: '시금치의 수산이 칼슘 흡수를 방해' },
@@ -129,7 +129,7 @@ export function readBackup(text) {
   const ok = [ingredients, stockLogs, meals, shopping ?? []].every((l) => Array.isArray(l) && l.every(okId) && unique(l))
     && ingredients.every((i) => typeof i.name === 'string' && i.gramsPerCube > 0
       && CATEGORIES.some((c) => c.id === i.category) && STATUSES.some((s) => s.id === i.status))
-    && stockLogs.every((l) => typeof l.ingredientId === 'string' && Number.isInteger(l.change))
+    && stockLogs.every((l) => typeof l.ingredientId === 'string' && Number.isInteger(l.change) && (!l.madeOn || isDate(l.madeOn)))
     && meals.every((m) => isDate(m.date) && SLOTS.some((s) => s.id === m.slot) && Array.isArray(m.items)
       && m.items.every((it) => typeof it.ingredientId === 'string' && Number.isInteger(it.cubes)))
     && (shopping ?? []).every((x) => typeof x.name === 'string' && typeof x.done === 'boolean' && Number.isFinite(x.at))
