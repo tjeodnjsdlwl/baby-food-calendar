@@ -686,8 +686,25 @@ function addAppFiles() {
   // 아이폰은 시작 주소를 따로 주면 공유 코드가 빠지므로, 지금 주소 그대로 홈 화면에 추가되게 둔다
   const apple = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
   if (!apple) document.head.append(Object.assign(document.createElement('link'), { rel: 'manifest', href: 'manifest.webmanifest' }));
-  navigator.serviceWorker?.register('sw.js').catch(console.error);
+  const sw = navigator.serviceWorker;
+  if (!sw) return;
+  const hadOld = Boolean(sw.controller); // 처음 연 기기는 새 판이 아니라 첫 설치다
+  sw.addEventListener('controllerchange', () => { if (hadOld) { newVersion = true; applyUpdate(); } });
+  sw.register('sw.js').then((reg) => {
+    const check = () => { applyUpdate(); if (!document.hidden && navigator.onLine) reg.update().catch(() => {}); };
+    document.addEventListener('visibilitychange', check);
+    addEventListener('pageshow', check);
+    setInterval(check, 600000);
+  }).catch(console.error);
 }
+// 홈 화면 앱은 새로고침이 없어서 새 판이 나오면 스스로 다시 연다. 창을 열었거나 글자를 적는 중이면 기다린다
+let newVersion = false;
+function applyUpdate() {
+  if (newVersion && !$('dialog[open]') && !document.activeElement?.matches('input')) location.reload();
+}
+document.addEventListener('close', () => setTimeout(applyUpdate, 300), true);
+document.addEventListener('focusout', () => setTimeout(applyUpdate, 300));
+$('#reload').addEventListener('click', () => location.reload());
 async function start() {
   addAppFiles();
   holidays = await fetch('js/holidays.json').then((r) => r.json()).catch(() => holidays);

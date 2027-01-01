@@ -1,5 +1,5 @@
 // 인터넷이 끊겨도 앱이 열리게 한다. 기록은 여기서 다루지 않는다 (Firestore 가 따로 저장)
-const CACHE = 'baby-food-calendar-3';
+const CACHE = 'baby-food-calendar-4';
 const SDK = 'https://www.gstatic.com/firebasejs/13.5.1';
 const SHELL = ['./', 'css/app.css', 'icon.svg', 'icon-192.png', 'icon-512.png', 'manifest.webmanifest',
   ...['app', 'demo', 'firebase-config', 'foods', 'icons', 'logic', 'planner', 'shop', 'store'].map((n) => `js/${n}.js`), 'js/holidays.json',
@@ -13,7 +13,7 @@ self.addEventListener('fetch', (e) => {
   const url = new URL(e.request.url);
   if (e.request.method !== 'GET') return;
   if (url.origin === location.origin) { // 새 판이 바로 보이게 인터넷 먼저, 안 되면 저장해 둔 것
-    e.respondWith(fetch(e.request.mode === 'navigate' ? e.request : new Request(e.request, { cache: 'no-cache' })).then((res) => {
+    e.respondWith(fetch(e.request.mode === 'navigate' ? new Request(e.request.url, { cache: 'no-cache' }) : new Request(e.request, { cache: 'no-cache' })).then((res) => {
       if (res.ok) { const copy = res.clone(); e.waitUntil(caches.open(CACHE).then((c) => c.put(e.request, copy))); }
       return res;
     }).catch(async () => (await caches.match(e.request, { ignoreSearch: true })) ?? (e.request.mode === 'navigate' ? caches.match('./') : undefined) ?? Response.error()));
