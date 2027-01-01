@@ -1,0 +1,8 @@
+# 기록 · 백업 · 비밀 값은 저장소에 올리지 않는다
+*백업*
+*backup*
+*.env
+*serviceAccount*
+*service-account*
+*-adminsdk-*
+node_modules/

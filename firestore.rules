@@ -1,0 +1,9 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // 공유 링크 안의 비밀 코드를 아는 사람만 읽고 쓴다. 여기에는 코드가 아니라 되돌릴 수 없는 지문만 적는다.
+    match /rooms/{code}/{document=**} {
+      allow read, write: if hashing.sha256(code).toHexString().lower() == 'c58bebd2d0095ade06edb73e6104b719f28d2510278f3125956a330b12249a3c';
+    }
+  }
+}
