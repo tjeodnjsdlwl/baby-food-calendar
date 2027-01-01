@@ -11,17 +11,19 @@ export const SLOTS = [
   { id: 'lunch', label: '점심' },
   { id: 'dinner', label: '저녁' },
 ];
-export const BASES = [
-  { id: 'base-rice', name: '쌀죽', setting: 'riceGrams' },
-  { id: 'base-grain', name: '잡곡', setting: 'grainGrams' },
-];
+/* 매끼 기본으로 넣는 것. 설정의 bases 에 { id, name, grams, count } 로 두고 넣고 뺄 수 있다. count 는 냉동 큐브 개수도 센다는 뜻 */
+export const isBaseId = (id) => String(id).startsWith('base-');
+export const baseGramsOf = (settings) => Math.round(settings.bases.reduce((n, b) => n + b.grams, 0) * 10) / 10;
+export const countedBases = (settings) => settings.bases.filter((b) => b.count);
+/** 이 끼니에서 1개씩 쓰는 기본 항목. 예전 기록은 baseTracked 만 있다 */
+export const usedBases = (meal) => meal.baseIds ?? (meal.baseTracked ? ['base-rice', 'base-grain'] : []);
 
 export const DEFAULT_SETTINGS = {
   birthDate: '',
-  riceGrams: 50, grainGrams: 30,
+  bases: [{ id: 'base-rice', name: '쌀죽', grams: 50, count: false }, { id: 'base-grain', name: '잡곡', grams: 30, count: false }],
   meatGrams: 20, proteinGrams: 20, vegGrams: 15,
   minTotal: 140, maxTotal: 150,
-  meatSlot: 'lunch', lowStockAt: 2, oldAfter: 14, trackBase: false,
+  meatSlot: 'lunch', lowStockAt: 2, oldAfter: 14, watchDays: 3, cookDay: '6',
   planMark: '', // 식단을 짤 때의 재고·설정 표시. 지금과 다르면 다시 짜기를 권한다
   pairRules: [
     { a: '시금치', b: '두부', reason: '시금치의 수산이 칼슘 흡수를 방해' },
@@ -33,7 +35,12 @@ export const DEFAULT_SETTINGS = {
     { a: '치즈', b: '두부', reason: '칼슘 흡수 방해' },
   ],
 };
-export const withDefaults = (s) => ({ ...DEFAULT_SETTINGS, ...(s ?? {}) });
+export function withDefaults(s) {
+  const old = s ?? {};
+  // 예전 판은 쌀죽·잡곡 두 가지가 고정이었다
+  const bases = old.bases ?? DEFAULT_SETTINGS.bases.map((b, i) => ({ ...b, grams: [old.riceGrams, old.grainGrams][i] ?? b.grams, count: Boolean(old.trackBase) })).filter((b) => b.grams > 0);
+  return { ...DEFAULT_SETTINGS, ...old, bases };
+}
 
 export const defaultGrams = (category, settings) =>
   ({ meat: settings.meatGrams, protein: settings.proteinGrams })[category] ?? settings.vegGrams;
@@ -60,14 +67,14 @@ export function ageInMonths(birthDate, today) {
 
 /* ---------- 재고: 입고·수정 기록의 합 - 완료한 끼니에서 쓴 개수 ---------- */
 export function stockOf(id, stockLogs, meals) {
-  const isBase = BASES.some((b) => b.id === id);
+  const isBase = isBaseId(id);
   let owned = 0;
   let planned = 0;
   for (const log of stockLogs) if (log.ingredientId === id) owned += log.change;
   for (const meal of meals) {
     if (meal.status !== 'done' && meal.status !== 'planned') continue;
     const used = isBase
-      ? (meal.baseTracked ? 1 : 0)
+      ? (usedBases(meal).includes(id) ? 1 : 0)
       : (meal.items ?? []).reduce((n, it) => n + (it.ingredientId === id ? it.cubes : 0), 0);
     if (meal.status === 'done') owned -= used;
     else planned += used;
@@ -101,8 +108,8 @@ export function checkIngredient(draft, { ingredients, settings, today }) {
 
 /* ---------- 한 끼 구성: 총량 범위에 맞는 채소 개수 ---------- */
 export function vegCounts(settings, proteinGrams) {
-  const { riceGrams, grainGrams, vegGrams, minTotal, maxTotal } = settings;
-  const start = riceGrams + grainGrams + proteinGrams;
+  const { vegGrams, minTotal, maxTotal } = settings;
+  const start = baseGramsOf(settings) + proteinGrams;
   const found = [];
   if (!(vegGrams > 0)) return found;
   for (let n = 1; start + n * vegGrams <= maxTotal; n++) {
@@ -114,8 +121,8 @@ export function vegCounts(settings, proteinGrams) {
 /* ---------- 백업 ---------- */
 export const BACKUP_APP = 'baby-food-calendar';
 export function makeBackup(data, today) {
-  const { ingredients, stockLogs, meals, shopping = [], settings } = data;
-  return { app: BACKUP_APP, version: 1, savedOn: today, data: { ingredients, stockLogs, meals, shopping, settings } };
+  const { ingredients, stockLogs, meals, shopping = [], watch = [], settings } = data;
+  return { app: BACKUP_APP, version: 1, savedOn: today, data: { ingredients, stockLogs, meals, shopping, watch, settings } };
 }
 /** 읽은 글자를 검사해 data 를 돌려준다. 잘못된 파일이면 Error */
 export function readBackup(text) {
@@ -123,20 +130,24 @@ export function readBackup(text) {
   try { file = JSON.parse(text); } catch { throw new Error('백업 파일이 아니에요.'); }
   if (file?.app !== BACKUP_APP || !file.data) throw new Error('이유식 달력 백업 파일이 아니에요.');
   if (file.version !== 1) throw new Error('더 새로운 앱에서 만든 백업이에요. 앱을 새로고침해 주세요.');
-  const { ingredients, stockLogs, meals, shopping, settings } = file.data;
+  const { ingredients, stockLogs, meals, shopping, watch, settings } = file.data;
   const okId = (x) => x && typeof x.id === 'string' && /^[\w-]{1,100}$/.test(x.id);
   const unique = (list) => new Set(list.map((x) => x.id)).size === list.length;
-  const ok = [ingredients, stockLogs, meals, shopping ?? []].every((l) => Array.isArray(l) && l.every(okId) && unique(l))
+  const ok = [ingredients, stockLogs, meals, shopping ?? [], watch ?? []].every((l) => Array.isArray(l) && l.every(okId) && unique(l))
     && ingredients.every((i) => typeof i.name === 'string' && i.gramsPerCube > 0
       && CATEGORIES.some((c) => c.id === i.category) && STATUSES.some((s) => s.id === i.status))
     && stockLogs.every((l) => typeof l.ingredientId === 'string' && Number.isInteger(l.change) && (!l.madeOn || isDate(l.madeOn)))
     && meals.every((m) => isDate(m.date) && SLOTS.some((s) => s.id === m.slot) && Array.isArray(m.items)
       && m.items.every((it) => typeof it.ingredientId === 'string' && Number.isInteger(it.cubes)))
     && (shopping ?? []).every((x) => typeof x.name === 'string' && typeof x.done === 'boolean' && Number.isFinite(x.at))
+    && (watch ?? []).every((x) => ['trial', 'note'].includes(x.kind) && typeof x.ingredientId === 'string' && typeof x.name === 'string' && Number.isFinite(x.at) && isDate(x.kind === 'note' ? x.date : x.from))
     && settings && typeof settings === 'object' && !Array.isArray(settings);
   if (!ok) throw new Error('백업 파일 내용이 깨져 있어요. 지금 기록은 그대로예요.');
   const s = {};
+  const list = withDefaults(settings).bases;
+  if (!Array.isArray(list) || !list.every((b) => isBaseId(b?.id) && okId(b) && typeof b.name === 'string' && b.grams >= 0) || !unique(list)) throw new Error('백업 파일의 설정이 깨져 있어요. 지금 기록은 그대로예요.');
   for (const [key, normal] of Object.entries(DEFAULT_SETTINGS)) {
+    if (key === 'bases') { s.bases = list; continue; }
     const v = settings[key];
     if (v === undefined) continue;
     const good = Array.isArray(normal)
@@ -146,5 +157,5 @@ export function readBackup(text) {
     s[key] = v;
   }
   // 살 것이 생기기 전의 백업에는 shopping 이 없다
-  return { ingredients, stockLogs, meals, ...(shopping && { shopping }), settings: s };
+  return { ingredients, stockLogs, meals, ...(shopping && { shopping }), ...(watch && { watch }), settings: s };
 }

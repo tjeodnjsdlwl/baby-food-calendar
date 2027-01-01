@@ -1,6 +1,7 @@
 // 식단 짜기 · 규칙 검사 · 밀기 · 소진일 · 추천 · 통계. 화면과 저장소를 모르는 순수한 계산이다.
 import { isHoney, josa, normalizeName } from './foods.js';
-import { BASES, SLOTS, ageInMonths, stockOf, todayInSeoul, vegCounts } from './logic.js';
+import { SLOTS, ageInMonths, baseGramsOf, countedBases, isBaseId, stockOf, usedBases, todayInSeoul, vegCounts } from './logic.js';
+import { waitingIds } from './watch.js';
 
 /* ---------- 날짜 ---------- */
 const DAY = 86400000;
@@ -47,11 +48,11 @@ const isProtein = (category) => category === 'meat' || category === 'protein';
 // 이름 · 무게 · 분류를 끼니에 복사해 둔다. 나중에 재료를 고치거나 지워도 기록은 그대로다
 export const makeItem = (ing, cubes = 1) => ({ ingredientId: ing.id, name: ing.name, category: ing.category, cubes, grams: Math.round(ing.gramsPerCube * cubes * 10) / 10 });
 export function makeMeal({ date, slot, items, settings, locked = false }) {
-  const baseGrams = settings.riceGrams + settings.grainGrams;
+  const baseGrams = baseGramsOf(settings);
   return {
     id: mealId(date, slot), date, slot, items, baseGrams,
     totalGrams: Math.round((baseGrams + items.reduce((n, i) => n + i.grams, 0)) * 10) / 10,
-    status: 'planned', locked, baseTracked: settings.trackBase,
+    status: 'planned', locked, baseIds: countedBases(settings).map((b) => b.id),
   };
 }
 export const signature = (items) => items.map((i) => i.ingredientId).sort().join('|');
@@ -93,7 +94,7 @@ function pickVeg({ vegs, protein, room, rules, score, avoid, maxSame }) {
 
 /** 한 끼를 만든다. want: 'meat' | 'other' */
 function composeMeal({ want, avail, ingredients, settings, today, day, soft, hard = new Set() }) {
-  const base = settings.riceGrams + settings.grainGrams;
+  const base = baseGramsOf(settings);
   const pool = ingredients.filter((i) => i.status === 'eating' && avail.get(i.id) > 0 && !(isHoney(i.name) && !(ageInMonths(settings.birthDate, today) >= 12)))
     .map((i) => ({ ...i, avail: avail.get(i.id) }));
   const age = (i) => (i.madeOn ? Math.min(25, Math.max(0, daysBetween(i.madeOn, today))) * 1.5 : 0);
@@ -140,24 +141,25 @@ export function batchesOf(id, data) {
 }
 /** 정한 날수보다 오래된 큐브 */
 export function oldStock(data, today) {
-  return [...data.ingredients.filter((i) => i.status === 'eating'), ...(data.settings.trackBase ? BASES : [])].flatMap((i) => {
+  return [...data.ingredients.filter((i) => i.status === 'eating'), ...countedBases(data.settings)].flatMap((i) => {
     const old = batchesOf(i.id, data).filter((b) => b.date && daysBetween(b.date, today) >= data.settings.oldAfter);
     return old.length ? [{ id: i.id, name: i.name, category: i.category, count: old.reduce((n, b) => n + b.count, 0), days: daysBetween(old[0].date, today) }] : [];
   }).sort((a, b) => b.days - a.days);
 }
-const withOldest = (data) => data.ingredients.map((i) => ({ ...i, madeOn: batchesOf(i.id, data)[0]?.date ?? '' }));
+// 지켜보기 순서를 기다리는 재료는 빼고, 가장 오래된 날짜를 붙인다
+const withOldest = (data) => { const wait = waitingIds(data); return data.ingredients.filter((i) => !wait.includes(i.id)).map((i) => ({ ...i, madeOn: batchesOf(i.id, data)[0]?.date ?? '' })); };
 
 /* ---------- 식단 짜기 ---------- */
 export const availableStock = (data, counted) => {
   const map = new Map();
-  for (const i of [...data.ingredients, ...BASES]) map.set(i.id, stockOf(i.id, data.stockLogs, counted).left);
+  for (const i of [...data.ingredients, ...data.settings.bases]) map.set(i.id, stockOf(i.id, data.stockLogs, counted).left);
   return map;
 };
 const take = (avail, meal, sign = -1) => {
   for (const it of meal.items) avail.set(it.ingredientId, (avail.get(it.ingredientId) ?? 0) + sign * it.cubes);
-  if (meal.baseTracked) for (const b of BASES) avail.set(b.id, avail.get(b.id) + sign);
+  for (const id of usedBases(meal)) avail.set(id, (avail.get(id) ?? 0) + sign);
 };
-const baseOk = (avail, settings) => !settings.trackBase || BASES.every((b) => avail.get(b.id) > 0);
+const baseOk = (avail, settings) => countedBases(settings).every((b) => avail.get(b.id) > 0);
 const recentSignatures = (meals, date) => new Set(meals.filter((m) => m.date !== date && m.items.length && Math.abs(daysBetween(m.date, date)) <= 3).map((m) => signature(m.items)));
 const ORDERS = [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]];
 
@@ -222,7 +224,7 @@ function explainStop({ dates, needsOf, avail, ingredients, settings, allowNoMeat
   const needVeg = meatMeals * (counts.meat ?? 0) + proteinMeals * (counts.protein ?? counts.none ?? 0) + (meals - meatMeals - proteinMeals) * (counts.none ?? counts.protein ?? 0);
   const haveVeg = sum((c) => !isProtein(c));
   if (needVeg > haveVeg) lacks.push(`채소 큐브 ${needVeg - haveVeg}개`);
-  if (settings.trackBase) for (const b of BASES) { const have = Math.max(0, avail.get(b.id)); if (meals > have) lacks.push(`${b.name} ${meals - have}개`); }
+  for (const b of countedBases(settings)) { const have = Math.max(0, avail.get(b.id)); if (meals > have) lacks.push(`${b.name} ${meals - have}개`); }
   const date = dates[0];
   let text;
   if (lacks.length) text = `${koDate(date)}부터 ${lacks.join(', ')}가 부족해요.`;
@@ -246,7 +248,7 @@ export function checkMeal({ items, data, date, slot, today }) {
   const byId = indexBy(data.ingredients);
   const list = items.map((it) => ({ ...it, ing: byId.get(it.ingredientId) ?? it }));
   const problems = [];
-  const total = settings.riceGrams + settings.grainGrams + list.reduce((n, i) => n + i.grams, 0);
+  const total = baseGramsOf(settings) + list.reduce((n, i) => n + i.grams, 0);
   if (total < settings.minTotal || total > settings.maxTotal) problems.push(`한 끼가 ${Math.round(total * 10) / 10}g이에요. ${settings.minTotal}~${settings.maxTotal}g에 맞춰 주세요.`);
   const proteins = list.filter((i) => isProtein(i.category));
   if (proteins.reduce((n, i) => n + i.cubes, 0) > 1) problems.push(`단백질은 한 끼에 1개만 넣어요. (${proteins.map((i) => i.name).join(', ')})`);
@@ -260,6 +262,8 @@ export function checkMeal({ items, data, date, slot, today }) {
     if (!isProtein(i.category) && i.cubes > 2) problems.push(`${josa(i.name, '이', '가')} ${i.cubes}개예요. 같은 채소는 2개까지만 넣어요.`);
     if (i.ing.status && i.ing.status !== 'eating') problems.push(`${josa(i.name, '은', '는')} 지금 "먹는 재료"가 아니에요.`);
   }
+  const wait = waitingIds(data);
+  for (const i of list) if (wait.includes(i.ingredientId)) problems.push(`${josa(i.name, '은', '는')} 지켜보기가 끝나지 않았어요. 새 재료는 한 번에 1가지만 먹여 주세요.`);
   const rest = data.meals.filter((m) => m.id !== mealId(date, slot));
   const day = rest.filter((m) => m.date === date && m.status !== 'missed');
   const meatHere = list.some((i) => i.category === 'meat');
@@ -298,11 +302,11 @@ export function pushMeals(meals, targets, today) {
 /** 재고보다 많이 잡힌 끼니 (앞 날짜부터 재고를 나눠 준다) */
 export function shortMeals(data) {
   const left = new Map();
-  for (const i of [...data.ingredients, ...BASES]) left.set(i.id, stockOf(i.id, data.stockLogs, data.meals).owned);
+  for (const i of [...data.ingredients, ...data.settings.bases]) left.set(i.id, stockOf(i.id, data.stockLogs, data.meals).owned);
   const short = new Set();
   for (const meal of data.meals.filter((m) => m.status === 'planned').sort(byTime)) {
     take(left, meal);
-    if (meal.items.some((it) => left.get(it.ingredientId) < 0) || (meal.baseTracked && BASES.some((b) => left.get(b.id) < 0))) short.add(meal.id);
+    if (meal.items.some((it) => left.get(it.ingredientId) < 0) || usedBases(meal).some((id) => data.settings.bases.some((b) => b.id === id) && left.get(id) < 0)) short.add(meal.id);
   }
   return short;
 }
@@ -310,8 +314,8 @@ export function shortMeals(data) {
 export function runOutDate(id, data, today) {
   const { owned, planned, left } = stockOf(id, data.stockLogs, data.meals);
   if (owned <= 0) return null;
-  const isBase = BASES.some((b) => b.id === id);
-  const used = (m) => (isBase ? (m.baseTracked ? 1 : 0) : m.items.reduce((n, it) => n + (it.ingredientId === id ? it.cubes : 0), 0));
+  const isBase = isBaseId(id);
+  const used = (m) => (isBase ? (usedBases(m).includes(id) ? 1 : 0) : m.items.reduce((n, it) => n + (it.ingredientId === id ? it.cubes : 0), 0));
   const plan = data.meals.filter((m) => m.status === 'planned').sort(byTime);
   let rest = owned;
   for (const m of plan) { rest -= used(m); if (used(m) && rest <= 0) return { date: m.date < today ? today : m.date, exact: true }; }
@@ -326,18 +330,20 @@ export function runOutDate(id, data, today) {
 }
 export function lowStock(data, today) {
   const rows = data.ingredients.filter((i) => i.status === 'eating');
-  if (data.settings.trackBase) rows.push(...BASES);
-  return rows.map((i) => ({ id: i.id, name: i.name, owned: stockOf(i.id, data.stockLogs, data.meals).owned, runOut: runOutDate(i.id, data, today) }))
+  rows.push(...countedBases(data.settings));
+  return rows.map((i) => ({ id: i.id, name: i.name, category: i.category ?? 'base', owned: stockOf(i.id, data.stockLogs, data.meals).owned, runOut: runOutDate(i.id, data, today) }))
     .filter((r) => r.owned <= data.settings.lowStockAt || (r.runOut?.exact && daysBetween(today, r.runOut.date) <= 2))
     .sort((a, b) => a.owned - b.owned);
 }
 
 /** 식단에 영향을 주는 재고·설정을 짧은 글자로. 달라지면 다시 짜기를 권한다 */
-export function planMark({ ingredients, stockLogs, settings }) {
-  const s = settings;
+export function planMark(data) {
+  const { ingredients, stockLogs, settings: s } = data;
+  const wait = waitingIds(data);
   const text = JSON.stringify([
     ingredients.filter((i) => i.status === 'eating').map((i) => [i.id, i.name, i.category, i.gramsPerCube, i.gasGroup, stockLogs.reduce((n, l) => n + (l.ingredientId === i.id ? l.change : 0), 0)]).sort((a, b) => (a[0] < b[0] ? -1 : 1)),
-    s.riceGrams, s.grainGrams, s.minTotal, s.maxTotal, s.meatSlot, s.trackBase, s.pairRules.map((r) => [r.a, r.b]),
+    s.bases.map((b) => [b.id, b.grams, b.count]), s.minTotal, s.maxTotal, s.meatSlot, s.pairRules.map((r) => [r.a, r.b]),
+    ...(wait.length ? [wait.sort()] : []),
   ]);
   let h = 5381;
   for (let i = 0; i < text.length; i++) h = (Math.imul(h, 33) ^ text.charCodeAt(i)) >>> 0;

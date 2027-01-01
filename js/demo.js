@@ -12,7 +12,7 @@ export function demoData(today) {
       gramsPerCube: lookupFood(name).category === 'veg' ? 15 : 20,
     })),
     stockLogs: Object.values(stock).map((change, i) => ({ id: `demo-log-${i}`, at: 0, ingredientId: `demo-${i}`, change, reason: 'first' })),
-    meals: [], shopping: [{ id: 'demo-shop', name: '오트밀', done: false, at: 0 }], settings: withDefaults(),
+    meals: [], shopping: [{ id: 'demo-shop', name: '오트밀', done: false, at: 0 }], watch: [], push: [], settings: withDefaults(),
   };
   data.meals = buildPlan({ data, from, to: addDays(today, 3), today }).meals
     .map((m) => (m.date < today ? { ...m, status: 'done' } : m));

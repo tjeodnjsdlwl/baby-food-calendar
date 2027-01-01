@@ -12,22 +12,15 @@ const base = (more = {}) => ({
 });
 const names = (list) => list.map((r) => r.name);
 
-test('적게 남은 재료는 저절로 들어오고 제외한 재료는 안 들어온다', () => {
-  assert.deepEqual(names(shopList(base(), T).open), ['당근']);
+test('떨어진 것과 살 것은 섞이지 않는다', () => {
+  const shopping = [{ id: 'x', name: '당근', done: false, at: 5 }, { id: 'y', name: '기저귀', done: false, at: 4 }, { id: 'z', name: '물티슈', done: true, at: 3 }, { id: 'stock_a', ingredientId: 'a', name: '당근', done: true, at: 10 }];
+  const r = shopList(base({ shopping }), T);
+  assert.deepEqual([names(r.low), names(r.open), names(r.bought)], [['당근'], ['기저귀', '당근'], ['물티슈']]);
 });
-test('직접 적은 것과 이름이 같으면 한 번만 보인다', () => {
-  const shopping = [{ id: 'x', name: '당근', done: false, at: 5 }, { id: 'y', name: '기저귀', done: false, at: 4 }];
-  assert.deepEqual(names(shopList(base({ shopping }), T).open), ['기저귀', '당근']);
-});
-test('샀다고 누르면 빠지고, 재고를 더한 뒤 다시 떨어지면 또 알린다', () => {
-  const data = base({ shopping: [{ id: 'stock_a', ingredientId: 'a', name: '당근', done: true, at: 10 }] });
-  assert.deepEqual(names(shopList(data, T).open), []);
-  assert.deepEqual(names(shopList(data, T).bought), ['당근']);
+test('떨어진 것은 재고를 더하면 빠진다', () => {
+  const data = base();
   data.stockLogs.push({ id: '3', at: 11, ingredientId: 'a', change: 10 });
-  assert.deepEqual(names(shopList(data, T).open), []);
-  data.stockLogs.push({ id: '4', at: 12, ingredientId: 'a', change: -10 });
-  assert.deepEqual(names(shopList(data, T).open), ['당근']);
-  assert.deepEqual(names(shopList(data, T).bought), []);
+  assert.deepEqual(names(shopList(data, T).low), []);
 });
 test('백업에 살 것이 들어가고, 예전 백업도 열린다', () => {
   const data = base({ shopping: [{ id: 'y', name: '기저귀', done: false, at: 4 }] });

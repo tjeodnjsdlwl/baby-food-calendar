@@ -88,7 +88,7 @@ test('종류가 부족할 때만 같은 채소 2개', () => {
   assert.ok(d.meals.every((m) => m.items.some((i) => i.cubes === 2)));
 });
 test('쌀죽·잡곡을 세면 그만큼만 짠다', () => {
-  const d = setup(RICH, { trackBase: true });
+  const d = setup(RICH, { bases: S.bases.map((b) => ({ ...b, count: true })) });
   d.stockLogs.push({ id: 'r', ingredientId: 'base-rice', change: 4 }, { id: 'g', ingredientId: 'base-grain', change: 30 });
   const p = withPlan(d, addDays(T, 1));
   assert.equal(p.meals.length, 3); assert.equal(p.r.stop.text, '1월 5일부터 쌀죽 2개가 부족해요.');

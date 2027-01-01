@@ -10,7 +10,7 @@
 .bfc ul { list-style: none; }
 .bfc [hidden] { display: none !important; }
 .bfc button, .bfc input { font: inherit; color: inherit; }
-.bfc button, .bfc label, .bfc .btn { touch-action: manipulation; }
+.bfc, .bfc * { touch-action: manipulation; } /* 두 번 눌러도 확대되지 않게. 두 손가락 확대는 된다 */
 .bfc button { cursor: pointer; }
 .bfc :focus-visible { outline: 3px solid #2f7fd0; outline-offset: 2px; }
 
@@ -356,4 +356,81 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .bfc .toast { transition: none; }
+}
+
+/* 살 것 | 떨어진 것 */
+.bfc .shop-cols { display: grid; gap: 20px; }
+.bfc .shop-cols h2 { margin-bottom: 6px; font-size: 22px; }
+.bfc .shop-cols .hint { margin: 0 0 10px; }
+.bfc .nag { display: flex; gap: 8px; }
+.bfc .nag button { flex: 1 1 0; min-width: 0; }
+.bfc .nag .low { border-color: #efc9c0; background: var(--red-soft); }
+/* 달력 위 알림 줄, 먹은 정도 */
+.bfc .ate { background: var(--paper); }
+.bfc .ate[aria-pressed="true"] { border-color: var(--main); background: var(--main); color: #fff; }
+.bfc .meal-actions:has(.ate) { gap: 6px; }
+.bfc .meal-actions:has(.ate) .btn { padding: 8px 6px; }
+.bfc .pairs .bad { color: var(--red); font-weight: 700; }
+/* AI */
+.bfc .ai-open { position: fixed; z-index: 5; right: 12px; bottom: calc(76px + env(safe-area-inset-bottom)); display: flex; align-items: center; gap: 4px; min-height: 52px; padding: 0 16px 0 12px; border: 2px solid #fff; border-radius: 26px; background: var(--main); color: #fff; font-size: 18px; font-weight: 800; }
+.bfc .ai-open svg { width: 26px; height: 26px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linejoin: round; }
+.bfc .ai-head { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
+.bfc .ai-head h2 { flex: 1; margin: 0; }
+.bfc .talk { display: flex; flex-direction: column; gap: 10px; }
+.bfc .say { max-width: 88%; padding: 10px 14px; border-radius: 14px; background: #eef3ee; white-space: pre-wrap; }
+.bfc .say.me { align-self: flex-end; background: var(--main); color: #fff; }
+.bfc .say.wait { color: var(--soft); }
+.bfc .say.bad { background: var(--red-soft); color: var(--red); }
+.bfc .examples { display: grid; gap: 8px; }
+.bfc .ai-ask { position: sticky; bottom: -20px; display: flex; align-items: stretch; gap: 8px; margin-top: 12px; padding: 8px 0; background: var(--paper); }
+.bfc .ai-ask textarea { flex: 1; min-width: 0; padding: 10px 12px; border: 1px solid #aab9af; border-radius: 10px; background: #fff; color: inherit; font: inherit; resize: none; }
+.bfc .steps { display: grid; gap: 8px; margin: 12px 0; padding-left: 22px; }
+.bfc .steps a { color: var(--main); font-weight: 700; }
+.bfc .link { min-height: 44px; padding: 0 4px; border: 0; background: none; color: var(--main); font-weight: 700; text-decoration: underline; }
+@media (min-width: 1000px) {
+  .bfc .shop-cols { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
+  .bfc .notes { display: flex; gap: 8px; }
+  .bfc .notes ~ .home .legend { margin-top: 2px; line-height: 20px; }
+  .bfc .notes > * { flex: 1 1 0; min-width: 0; }
+  .bfc .notes .old-alert { gap: 4px 10px; margin-bottom: 4px; padding: 1px 12px; }
+  .bfc .notes p { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .bfc .notes .row { flex-wrap: nowrap; gap: 6px; }
+  .bfc .notes .row .btn { min-height: 38px; padding: 2px 10px; font-size: 16px; }
+  .bfc .ai-open { right: 6px; bottom: calc(4px + env(safe-area-inset-bottom)); min-height: 50px; padding: 0 10px 0 6px; border: 0; border-radius: 12px; }
+}
+@media (max-width: 719px) {
+  .bfc .nag button { gap: 0 6px; padding: 4px 10px; font-size: 16px; }
+  .bfc .ai-ask { bottom: -20px; }
+}
+
+/* 한 끼 기본 항목 */
+.bfc .panel h3 { margin: 14px 0 4px; font-size: 18px; }
+.bfc .base-row { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 4px 8px; padding: 8px 0; border-bottom: 1px solid var(--line); }
+.bfc .base-row input:not([type="checkbox"]) { width: 100%; min-width: 0; height: 50px; padding: 0 12px; border: 1px solid #aab9af; border-radius: 10px; background: #fff; }
+.bfc .base-row .num { display: flex; align-items: center; gap: 4px; }
+.bfc .base-row .num input { width: 72px; text-align: right; }
+.bfc .base-row .check { grid-column: 1 / -1; margin: 0; }
+.bfc .base-add { display: grid; grid-template-columns: minmax(0, 1fr) 96px auto; align-items: end; gap: 4px 8px; margin: 10px 0; }
+.bfc .base-add .field { margin: 0; }
+.bfc .base-add .error { grid-column: 1 / -1; }
+.bfc .base-add .error:empty { display: none; }
+
+.bfc .sheet .ai-ask { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
+.bfc .ai .hint { margin: 0 0 10px; }
+.bfc .examples { margin-top: 10px; }
+.bfc .examples[hidden] { display: none; }
+@media (max-width: 999px) {
+  .bfc .notes .ask { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 0 10px; padding: 8px 12px; }
+  .bfc .notes .ask h2 { margin: 0; font-size: 17px; }
+  .bfc .notes .ask .row { grid-area: 1 / 2 / 3 / 3; flex-direction: column; gap: 6px; margin: 0; }
+  .bfc #view .notes .ask .btn { min-height: 44px; padding: 4px 12px; }
+}
+@media (min-width: 1000px) and (orientation: landscape) {
+  .bfc [data-tab="calendar"] .alert.ask:not(.old-alert) { padding: 2px 12px; }
+  .bfc [data-tab="calendar"] .alert.ask h2 { font-size: 17px; }
+  .bfc [data-tab="calendar"] .alert.ask .btn { min-height: 44px; padding: 4px 14px; }
+}
+@media (min-width: 1000px) and (orientation: landscape) and (max-height: 779px) {
+  .bfc .day { padding: 2px 4px; }
+  .bfc .day .num { line-height: 18px; }
 }

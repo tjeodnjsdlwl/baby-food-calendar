@@ -1,18 +1,11 @@
-// 살 것 목록. 직접 적은 것(shopping 기록) + 곧 떨어지는 재료(재고에서 계산)
-import { normalizeName } from './foods.js';
+// 떨어진 것(재고에서 계산, 만들 큐브)과 살 것(직접 적은 것)은 따로 센다
 import { lowStock } from './planner.js';
 
-export const autoId = (ingredientId) => `stock_${ingredientId}`;
-// 샀다고 누른 뒤 아직 큐브를 재고에 더하지 않았으면 산 것으로 둔다. 더한 뒤 다시 떨어지면 또 알려 준다
-const stillBought = (rec, logs) => !rec.ingredientId || !logs.some((l) => l.ingredientId === rec.ingredientId && l.change > 0 && l.at > rec.at);
-
 export function shopList(data, today) {
-  const records = data.shopping ?? [];
-  const bought = records.filter((r) => r.done && stillBought(r, data.stockLogs)).sort((a, b) => b.at - a.at);
-  const mine = records.filter((r) => !r.done).sort((a, b) => a.at - b.at);
-  const hide = new Set([...bought.filter((r) => r.ingredientId).map((r) => r.id), ...mine.map((r) => normalizeName(r.name))]);
-  const auto = lowStock(data, today)
-    .filter((r) => !hide.has(autoId(r.id)) && !hide.has(normalizeName(r.name)))
-    .map((r) => ({ id: autoId(r.id), name: r.name, ingredientId: r.id, done: false, owned: r.owned, runOut: r.runOut }));
-  return { open: [...auto, ...mine], bought };
+  const mine = (data.shopping ?? []).filter((r) => !r.ingredientId); // 예전 판이 떨어진 재료에 남긴 기록은 건너뛴다
+  return {
+    low: lowStock(data, today),
+    open: mine.filter((r) => !r.done).sort((a, b) => a.at - b.at),
+    bought: mine.filter((r) => r.done).sort((a, b) => b.at - a.at),
+  };
 }

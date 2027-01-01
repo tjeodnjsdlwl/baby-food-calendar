@@ -65,7 +65,7 @@ test('개수 입력', () => {
   for (const bad of ['', '-1', '1.5', '가', '1000']) assert.equal(parseCount(bad), null);
 });
 test('백업을 불러오면 똑같이 돌아온다', () => {
-  const data = { ingredients: [{ id: 'a', name: '당근', category: 'veg', status: 'eating', gramsPerCube: 15 }], stockLogs: logs, meals: [meal('done')], shopping: [], settings: { ...S, lowStockAt: 3 } };
+  const data = { ingredients: [{ id: 'a', name: '당근', category: 'veg', status: 'eating', gramsPerCube: 15 }], stockLogs: logs, meals: [meal('done')], shopping: [], watch: [], settings: { ...S, lowStockAt: 3 } };
   assert.deepEqual(readBackup(JSON.stringify(makeBackup(data, '2027-01-01'))), data);
   for (const bad of ['x', '{}', 'null', JSON.stringify({ app: 'baby-food-calendar', version: 1, data: {} })]) assert.throws(() => readBackup(bad));
   const broken = makeBackup({ ...data, settings: { ...S, pairRules: [null] } }, '2027-01-01');
